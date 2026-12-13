@@ -468,4 +468,9 @@ export const AR: Record<string, string> = {
   "Use both letters and numbers in your password.": "استخدم حروفًا وأرقامًا في كلمة المرور.",
   "Your role doesn't allow this change.": "دورك لا يسمح بهذا التغيير.",
   "Your role doesn't allow this change. Your screen has been refreshed.": "دورك لا يسمح بهذا التغيير. تم تحديث الشاشة.",
+  "Install app": "تثبيت التطبيق",
+  "Install ClassCollect": "تثبيت ClassCollect",
+  "Add ClassCollect to your Home Screen to open it like any other app:": "أضف ClassCollect إلى الشاشة الرئيسية لتفتحه مثل أي تطبيق آخر:",
+  "In Safari, tap the Share button.": "في Safari، اضغط زر المشاركة.",
+  "Choose “Add to Home Screen”, then tap Add.": "اختر «إضافة إلى الشاشة الرئيسية»، ثم اضغط إضافة.",
 };

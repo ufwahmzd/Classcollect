@@ -8,6 +8,7 @@ import { useDb, useUser, signOut, useAppState, dismissSyncError } from "../lib/s
 import { useI18n } from "../lib/i18n";
 import { Logo } from "./Logo";
 import { canSee } from "../lib/roles";
+import { InstallButton } from "./Install";
 
 const NAV = [
   { section: "Main", items: [
@@ -136,6 +137,7 @@ export function Layout() {
         <div className="lg:hidden"><Logo small /></div>
         <div className="ms-auto flex items-center gap-2 sm:gap-3">
           <SyncStatus />
+          <InstallButton compact />
           <ThemeButton />
           <LangButton className="px-3" />
           {me && (
