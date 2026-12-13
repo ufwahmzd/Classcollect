@@ -1,0 +1,35 @@
+// What each staff role may change. This mirrors cc_can_write() and the center
+// rules in supabase/schema.sql: the database is what actually enforces it,
+// this copy only lets the app hide what a role can't use and stop a change
+// before it is sent.
+
+import type { Db, Role, User } from "./types";
+
+export type Collection = Exclude<keyof Db, "version" | "center">;
+export type Op = "insert" | "update" | "delete";
+
+export function canWrite(role: Role | undefined, col: Collection, op: Op): boolean {
+  switch (role) {
+    case "owner":
+    case "admin":
+      return true;
+    case "accountant":
+      return ["payments", "installments", "expenses", "instructors"].includes(col);
+    case "receptionist":
+      return ["students", "enrollments", "sessions"].includes(col) || (["payments", "installments"].includes(col) && op === "insert");
+    default:
+      return false;
+  }
+}
+
+/** Pages a role sees in the menu (everyone can open the dashboard). */
+export function canSee(role: Role | undefined, path: string): boolean {
+  if (role === "owner" || role === "admin") return true;
+  if (path === "/settings") return false;
+  if (role === "receptionist") return !["/expenses", "/reports", "/instructors"].includes(path);
+  return true;
+}
+
+export function roleOf(db: Db, user: User | null): Role | undefined {
+  return user?.kind === "staff" ? db.staff.find((s) => s.id === user.staffId)?.role : undefined;
+}

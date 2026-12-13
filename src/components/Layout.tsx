@@ -7,6 +7,7 @@ import {
 import { useDb, useUser, signOut, useAppState, dismissSyncError } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import { Logo } from "./Logo";
+import { canSee } from "../lib/roles";
 
 const NAV = [
   { section: "Main", items: [
@@ -88,7 +89,7 @@ export function Layout() {
         </div>
       </div>
       <nav className="flex-1 overflow-y-auto px-3 py-4">
-        {NAV.map((group) => (
+        {NAV.map((g) => ({ ...g, items: g.items.filter((i) => canSee(me?.role, i.to)) })).filter((g) => g.items.length > 0).map((group) => (
           <div key={group.section} className="mb-5">
             <div className="px-3 pb-2 text-xs font-semibold tracking-wider text-slate-500 uppercase">{t(group.section)}</div>
             {group.items.map((item) => (
@@ -107,12 +108,14 @@ export function Layout() {
           </div>
         ))}
       </nav>
+      {canSee(me?.role, "/settings") && (
       <div className="border-t border-white/10 p-3">
         <NavLink to="/settings?tab=subscription" className="flex items-center justify-between rounded-lg bg-white/5 px-4 py-3 text-sm hover:bg-white/10">
           <span className="text-slate-400">{t("Current plan")}</span>
           <span className="font-semibold text-white">{t(db.center.plan.charAt(0).toUpperCase() + db.center.plan.slice(1))}</span>
         </NavLink>
       </div>
+      )}
     </div>
   );
 

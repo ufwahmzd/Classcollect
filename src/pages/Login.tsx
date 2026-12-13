@@ -5,6 +5,7 @@ import { DEMO_ACCOUNTS, isCloudConfigured, requestPasswordReset, signIn, useAppS
 import { useI18n } from "../lib/i18n";
 import { AuthShell, FormError } from "../components/AuthShell";
 import { Modal } from "../components/ui";
+import { Captcha, captchaMissing } from "../components/Captcha";
 
 export default function Login() {
   const { t } = useI18n();
@@ -15,13 +16,19 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [reset, setReset] = useState(false);
+  const [captcha, setCaptcha] = useState("");
+  const [attempt, setAttempt] = useState(0);
 
   const submit = async (e?: React.FormEvent) => {
     e?.preventDefault();
+    const isDemo = Object.values(DEMO_ACCOUNTS).some((a) => a.email === email.trim().toLowerCase());
+    const missing = isDemo ? null : captchaMissing(captcha);
+    if (missing) return setError(t(missing));
     setBusy(true);
     dismissSyncError();
-    const err = await signIn(email, password);
+    const err = await signIn(email, password, captcha || undefined);
     setBusy(false);
+    if (err) setAttempt((n) => n + 1);
     setError(err ? t(err) : null);
   };
 
@@ -56,6 +63,7 @@ export default function Login() {
             {t("Forgot password?")}
           </button>
         </div>
+        <Captcha onToken={setCaptcha} resetKey={attempt} />
         {shownError && <FormError>{shownError}</FormError>}
         <button className="btn-primary w-full py-2.5" disabled={busy}>{t(busy ? "Signing in…" : "Sign in")}</button>
       </form>
@@ -95,13 +103,18 @@ function ResetDialog({ initialEmail, onClose }: { initialEmail: string; onClose:
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [captcha, setCaptcha] = useState("");
+  const [attempt, setAttempt] = useState(0);
 
   const send = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError(t("Enter a valid email address."));
+    const missing = captchaMissing(captcha);
+    if (missing) return setError(t(missing));
     setBusy(true);
-    const err = await requestPasswordReset(email);
+    const err = await requestPasswordReset(email, captcha || undefined);
     setBusy(false);
+    setAttempt((n) => n + 1);
     if (err) setError(t(err));
     else setSent(true);
   };
@@ -123,6 +136,7 @@ function ResetDialog({ initialEmail, onClose }: { initialEmail: string; onClose:
             <span className="label">{t("Email")}</span>
             <input className="input" type="email" dir="ltr" autoFocus value={email} onChange={(e) => { setEmail(e.target.value); setError(null); }} />
           </label>
+          <div className="mt-4"><Captcha onToken={setCaptcha} resetKey={attempt} /></div>
           {error && <div className="mt-3"><FormError>{error}</FormError></div>}
         </form>
       )}

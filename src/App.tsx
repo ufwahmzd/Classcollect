@@ -1,5 +1,7 @@
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
-import { useAppState } from "./lib/store";
+import { useAppState, useDb } from "./lib/store";
+import { canSee, roleOf } from "./lib/roles";
+import type { ReactNode } from "react";
 import { Layout } from "./components/Layout";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
@@ -47,14 +49,21 @@ export default function App() {
             <Route path="attendance" element={<Attendance />} />
             <Route path="payments" element={<Payments />} />
             <Route path="installments" element={<Installments />} />
-            <Route path="expenses" element={<Expenses />} />
-            <Route path="reports" element={<Reports />} />
-            <Route path="instructors" element={<Instructors />} />
-            <Route path="settings" element={<SettingsPage />} />
+            <Route path="expenses" element={<Allowed path="/expenses"><Expenses /></Allowed>} />
+            <Route path="reports" element={<Allowed path="/reports"><Reports /></Allowed>} />
+            <Route path="instructors" element={<Allowed path="/instructors"><Instructors /></Allowed>} />
+            <Route path="settings" element={<Allowed path="/settings"><SettingsPage /></Allowed>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         )}
       </Routes>
     </HashRouter>
   );
+}
+
+/** Pages a staff role can't use send it back to the dashboard. */
+function Allowed({ path, children }: { path: string; children: ReactNode }) {
+  const db = useDb();
+  const { user } = useAppState();
+  return canSee(roleOf(db, user), path) ? <>{children}</> : <Navigate to="/" replace />;
 }

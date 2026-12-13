@@ -72,9 +72,16 @@ that works on phones.
   **Settings → Center → Reset demo data** starts over. The demo buttons always
   open it, even after real accounts are switched on.
 - **Real centers** are stored in [Supabase](https://supabase.com) (Postgres).
-  Row-level security in the database makes sure each center only ever sees its
-  own data, and a student only sees their own records. Accounts, passwords and
-  emails are handled by Supabase Auth.
+  The database itself enforces who can see and change what: each center only
+  ever sees its own data, staff roles limit what each person can change, every
+  record is validated, and students only get a trimmed copy of their own
+  records. Accounts, passwords and emails are handled by Supabase Auth. See
+  [SECURITY.md](SECURITY.md) for the full checklist.
+
+**Staff roles:** owner (everything), admin (everything except the plan and
+owner accounts), accountant (payments, installments, expenses, instructor
+payouts) and receptionist (students, enrollments, attendance, and recording
+payments).
 
 Without Supabase settings the site runs as the demo only.
 
@@ -105,9 +112,18 @@ Without Supabase settings the site runs as the demo only.
    the database rules are what protect the data. **Never** put the
    `service_role` key in the app.
 
+7. **Optional, bot protection:** create a free Cloudflare Turnstile site, add
+   `VITE_TURNSTILE_SITE_KEY=<site key>` to `.env.production`, and in Supabase
+   turn on CAPTCHA protection (provider Turnstile, with the secret key) under
+   **Authentication → Attack Protection**. Do both together: with only one of
+   them, sign-in stops working.
+8. **Recommended:** under **Authentication → Sign In / Providers → Email**, set
+   passwords to need letters and digits (the app already asks for this).
+
 After you push, the site rebuilds and **Create account** appears on the
-sign-in page. To try it on your computer instead, put the same two lines in
-`.env.local` and run `npm run dev`.
+sign-in page. To try it on your computer instead, put the same lines in
+`.env.local` and run `npm run dev`. If you change `supabase/schema.sql`, run
+it again in the SQL Editor; it upgrades an existing database in place.
 
 ## Run it on your computer
 

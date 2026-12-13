@@ -10,6 +10,7 @@ import type { Db, User } from "./types";
 import { DB_VERSION, emptyDb, seedDb } from "./seed";
 import { hashPassword } from "./hash";
 import * as cloud from "./cloud";
+import { canWrite, roleOf } from "./roles";
 
 export type Mode = "demo" | "cloud";
 
@@ -120,9 +121,41 @@ export function mutate(fn: (draft: Db) => void) {
   const prev = state.db;
   const draft = structuredClone(prev);
   fn(draft);
+  if (state.mode === "cloud") {
+    // Check the role before showing the change; the database checks again.
+    const changes = cloud.diff(prev, draft);
+    const denied = deniedBy(changes);
+    if (denied) {
+      set({ syncError: denied });
+      return;
+    }
+    set({ db: draft });
+    queueSave(changes);
+    return;
+  }
   set({ db: draft });
   if (state.mode === "demo") saveDemo(draft);
-  else if (state.mode === "cloud") queueSave(prev, draft);
+}
+
+/** Why the signed-in user's role can't make these changes, or null if it can. */
+function deniedBy(ch: cloud.Changes): string | null {
+  if (cloud.isEmpty(ch)) return null;
+  const role = roleOf(state.db, state.user);
+  const prevIds = (col: cloud.Changes["upserts"][number]["collection"]) => new Set((state.db[col] as { id: string }[]).map((r) => r.id));
+  for (const u of ch.upserts) {
+    const existing = prevIds(u.collection);
+    for (const r of u.rows) {
+      if (!canWrite(role, u.collection, existing.has(r.id) ? "update" : "insert")) return "Your role doesn't allow this change.";
+    }
+  }
+  for (const d of ch.deletes) if (!canWrite(role, d.collection, "delete")) return "Your role doesn't allow this change.";
+  if (ch.center) {
+    const { nextReceiptNo: _a, ...before } = state.db.center;
+    const { nextReceiptNo: _b, ...after } = ch.center;
+    if (before.plan !== after.plan && role !== "owner") return "Only an owner can change the plan.";
+    if (JSON.stringify(before) !== JSON.stringify(after) && role !== "owner" && role !== "admin") return "Your role doesn't allow this change.";
+  }
+  return null;
 }
 
 export function resetDemo() {
@@ -136,8 +169,7 @@ export function resetDemo() {
 
 let chain: Promise<void> = Promise.resolve();
 
-function queueSave(prev: Db, next: Db) {
-  const changes = cloud.diff(prev, next);
+function queueSave(changes: cloud.Changes) {
   if (cloud.isEmpty(changes)) return;
   set({ saving: state.saving + 1, syncError: null });
   chain = chain
@@ -240,12 +272,12 @@ function demoSignIn(email: string, password: string): boolean {
 
 const NOT_LINKED = "This account isn't linked to a training center. Ask your center to invite you, or create a new center.";
 
-export async function signIn(email: string, password: string): Promise<string | null> {
+export async function signIn(email: string, password: string, captchaToken?: string): Promise<string | null> {
   const e = email.trim().toLowerCase();
   if (demoSignIn(e, password)) return null;
   if (!cloud.enabled) return "Wrong email or password. In this demo, use one of the demo accounts below.";
 
-  const err = await cloud.signIn(e, password);
+  const err = await cloud.signIn(e, password, captchaToken);
   if (err) return err;
   return enterCloud();
 }
@@ -261,25 +293,34 @@ async function enterCloud(): Promise<string | null> {
   return null;
 }
 
+/** Same rule as the Supabase project: at least 8 characters, letters and numbers. */
+export function passwordProblem(pw: string): string | null {
+  if (pw.length < 8) return "Use at least 8 characters for your password.";
+  if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) return "Use both letters and numbers in your password.";
+  return null;
+}
+
 export type SignUpResult = { error: string } | { done: "signed-in" | "check-email" };
 
 /** A new center owner creates their account and center. */
-export async function signUpCenter(f: { centerName: string; name: string; email: string; password: string; lang: string }): Promise<SignUpResult> {
+export async function signUpCenter(f: { centerName: string; name: string; email: string; password: string; lang: string }, captchaToken?: string): Promise<SignUpResult> {
   if (!cloud.enabled) return { error: "This is a demo, so new centers can't be created yet. Use the demo account to explore." };
-  if (f.password.length < 8) return { error: "Use at least 8 characters for your password." };
+  const weak = passwordProblem(f.password);
+  if (weak) return { error: weak };
   return finishSignUp(await cloud.signUp(f.email.trim().toLowerCase(), f.password, {
     center_name: f.centerName.trim(), full_name: f.name.trim(), lang: f.lang,
-  }));
+  }, captchaToken));
 }
 
 /**
  * Someone a center invited (a student or a staff member) creates their
  * account. Without a real backend this uses the in-browser demo.
  */
-export async function signUpInvited(email: string, password: string): Promise<SignUpResult> {
+export async function signUpInvited(email: string, password: string, captchaToken?: string): Promise<SignUpResult> {
   const e = email.trim().toLowerCase();
-  if (password.length < 8) return { error: "Use at least 8 characters for your password." };
-  if (cloud.enabled) return finishSignUp(await cloud.signUp(e, password, {}));
+  const weak = passwordProblem(password);
+  if (weak) return { error: weak };
+  if (cloud.enabled) return finishSignUp(await cloud.signUp(e, password, {}, captchaToken));
 
   const db = loadDemo();
   const s = db.students.find((x) => x.email.trim().toLowerCase() === e);
@@ -298,12 +339,13 @@ async function finishSignUp(r: cloud.SignUpOutcome): Promise<SignUpResult> {
   return err ? { error: err } : { done: "signed-in" };
 }
 
-export async function requestPasswordReset(email: string): Promise<string | null> {
-  return cloud.requestPasswordReset(email.trim().toLowerCase());
+export async function requestPasswordReset(email: string, captchaToken?: string): Promise<string | null> {
+  return cloud.requestPasswordReset(email.trim().toLowerCase(), captchaToken);
 }
 
 export async function setNewPassword(password: string): Promise<string | null> {
-  if (password.length < 8) return "Use at least 8 characters for your password.";
+  const weak = passwordProblem(password);
+  if (weak) return weak;
   // The page shows "Password changed" until the user continues (finishRecovery).
   return cloud.updatePassword(password);
 }

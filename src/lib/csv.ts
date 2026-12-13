@@ -1,7 +1,10 @@
 /** Download rows as a CSV file that opens correctly in Excel (UTF-8 with BOM, so Arabic shows). */
 export function downloadCsv(filename: string, header: string[], rows: (string | number)[][]) {
   const esc = (v: string | number) => {
-    const s = String(v ?? "");
+    let s = String(v ?? "");
+    // Text starting with = + - @ (or a tab/return) would run as a formula in
+    // Excel; a leading apostrophe keeps it plain text. Numbers are left alone.
+    if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const text = [header, ...rows].map((r) => r.map(esc).join(",")).join("\r\n");

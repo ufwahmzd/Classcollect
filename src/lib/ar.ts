@@ -459,4 +459,13 @@ export const AR: Record<string, string> = {
   "Your email is confirmed. Sign in to continue.": "تم تأكيد بريدك الإلكتروني. سجّل الدخول للمتابعة.",
   "Your name": "اسمك",
   "They appear as invited. Copy their invite link from the staff list and send it to them; they create their account with this email.": "سيظهر بحالة مدعو. انسخ رابط الدعوة من قائمة الفريق وأرسله إليه؛ سيُنشئ حسابه بهذا البريد.",
+  "A center needs at least one owner.": "يجب أن يكون للمركز مالك واحد على الأقل.",
+  "At least 8 characters, with letters and numbers.": "8 أحرف على الأقل، تتضمن حروفًا وأرقامًا.",
+  "Only an owner can change the plan.": "المالك فقط يمكنه تغيير الخطة.",
+  "Please complete the security check and try again.": "يُرجى إكمال التحقق الأمني ثم المحاولة مرة أخرى.",
+  "The amount is more than the remaining balance.": "المبلغ أكبر من الرصيد المتبقي.",
+  "The server refused this change because some details aren't valid. Your screen has been refreshed.": "رفض الخادم هذا التغيير لأن بعض البيانات غير صالحة. تم تحديث الشاشة.",
+  "Use both letters and numbers in your password.": "استخدم حروفًا وأرقامًا في كلمة المرور.",
+  "Your role doesn't allow this change.": "دورك لا يسمح بهذا التغيير.",
+  "Your role doesn't allow this change. Your screen has been refreshed.": "دورك لا يسمح بهذا التغيير. تم تحديث الشاشة.",
 };
