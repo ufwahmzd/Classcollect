@@ -73,6 +73,8 @@ export interface Student {
   registeredAt: string;
   notes: string;
   portal: PortalStatus;
+  /** Hash of the student's portal password, set when they create their account. */
+  portalPassword?: string;
 }
 
 export interface Enrollment {

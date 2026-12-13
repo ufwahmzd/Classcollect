@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Pencil, Wallet, CalendarClock, CalendarCheck, Phone, Mail, Plus, Trash2, GraduationCap, Copy, Send, Printer } from "lucide-react";
+import { ArrowLeft, ArrowRight, Pencil, Wallet, CalendarClock, CalendarCheck, Phone, Mail, Plus, Trash2, GraduationCap, Copy, Send, Printer, UserX } from "lucide-react";
 import { mutate, useDb } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import { attendanceFor, installmentsForEnrollment, studentEnrollments, studentTotals } from "../lib/logic";
@@ -191,25 +191,7 @@ export default function StudentProfile() {
         )}
       </div>
 
-      <div className="card mt-6 flex flex-wrap items-center justify-between gap-4 p-5">
-        <div>
-          <div className="flex items-center gap-2 font-semibold">
-            <GraduationCap size={20} className="text-brand-600" />{t("Student portal")}
-            <Badge tone={s.portal === "active" ? "green" : s.portal === "invited" ? "amber" : "gray"}>
-              {t(s.portal === "active" ? "Active" : s.portal === "invited" ? "Invited" : "Not invited yet")}
-            </Badge>
-          </div>
-          <p className="mt-1 text-sm text-slate-500">{t("Let this student view their own courses, payments, receipts and attendance.")}</p>
-        </div>
-        {s.portal === "none" ? (
-          <button className="btn-primary" onClick={() => (s.email ? setInvite(true) : alert(t("Add an email address to this student first.")))}><GraduationCap size={16} />{t("Invite to portal")}</button>
-        ) : (
-          <div className="flex gap-2">
-            {s.portal === "invited" && <button className="btn-secondary" onClick={() => setInvite(true)}>{t("Share invitation")}</button>}
-            <button className="btn-ghost text-red-600" onClick={() => confirmDialog(t("Revoke portal access for {name}?", { name: s.name })) && mutate((d) => { d.students.find((x) => x.id === s.id)!.portal = "none"; })}>{t("Revoke access")}</button>
-          </div>
-        )}
-      </div>
+      <PortalCard studentId={s.id} onInvite={() => setInvite(true)} />
 
       {edit && <StudentDialog open student={s} onClose={() => setEdit(false)} />}
       {pay && <PaymentDialog open studentId={s.id} enrollmentId={pay.enrollmentId} onClose={() => setPay(null)} />}
@@ -220,26 +202,98 @@ export default function StudentProfile() {
   );
 }
 
-function InviteDialog({ studentId, onClose }: { studentId: string; onClose: () => void }) {
+/** Sign-up link a student opens to create their portal account. */
+function signupLink(email: string) {
+  return `${location.origin}${location.pathname}#/portal/signup?email=${encodeURIComponent(email)}`;
+}
+
+function PortalCard({ studentId, onInvite }: { studentId: string; onInvite: () => void }) {
   const db = useDb();
   const { t } = useI18n();
   const s = db.students.find((x) => x.id === studentId)!;
   const [copied, setCopied] = useState(false);
-  const link = `${location.origin}${location.pathname}#/?invite=${encodeURIComponent(s.email)}`;
+  const link = signupLink(s.email);
   const message = t("Hi {name}, {center} has invited you to the ClassCollect student portal to see your courses, payments and attendance. Set up your account here: {link}", { name: s.name.split(" ")[0], center: db.center.name, link });
   const intl = s.phone.replace(/\D/g, "").replace(/^0/, "20");
 
-  const markInvited = () => s.portal === "none" && mutate((d) => { d.students.find((x) => x.id === s.id)!.portal = "invited"; });
+  const revoke = () => {
+    if (!confirmDialog(t("Revoke portal access for {name}? They will be signed out right away.", { name: s.name }))) return;
+    mutate((d) => {
+      const x = d.students.find((y) => y.id === s.id)!;
+      x.portal = "none";
+      delete x.portalPassword;
+    });
+  };
+
+  const badge = s.portal === "active"
+    ? <Badge tone="green">{t("Active")}</Badge>
+    : s.portal === "invited" ? <Badge tone="amber">{t("Invitation pending")}</Badge> : <Badge>{t("Not invited yet")}</Badge>;
 
   return (
-    <Modal open onClose={onClose} title={t("Invite to portal")}
-      footer={<button className="btn-secondary" onClick={onClose}>{t("Done")}</button>}>
-      <p className="text-sm text-slate-600 dark:text-slate-300">{t("Send this message to {name}. The link only works for {email}.", { name: s.name, email: s.email })}</p>
-      <textarea className="input mt-3" rows={5} readOnly value={message} />
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button className="btn-secondary" onClick={() => { navigator.clipboard?.writeText(message); setCopied(true); markInvited(); }}><Copy size={16} />{t(copied ? "Copied" : "Copy message")}</button>
-        <a className="btn-primary bg-emerald-600 hover:bg-emerald-700" href={`https://wa.me/${intl}?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener" onClick={markInvited}><Send size={16} />{t("Send on WhatsApp")}</a>
+    <div className="card mt-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 p-5">
+        <div>
+          <div className="flex items-center gap-2 font-semibold"><GraduationCap size={20} className="text-brand-600" />{t("Student portal")} {badge}</div>
+          <p className="mt-1 text-sm text-slate-500">{t("Let this student view their own courses, payments, receipts and attendance.")}</p>
+        </div>
+        {s.portal === "none"
+          ? <button className="btn-primary" onClick={onInvite}><GraduationCap size={16} />{t("Invite to portal")}</button>
+          : <button className="btn-secondary" onClick={revoke}><UserX size={16} />{t("Revoke access")}</button>}
       </div>
+
+      {s.portal === "invited" && (
+        <div className="space-y-3 border-t border-slate-100 p-5 dark:border-slate-800">
+          <div className="text-sm">{t("Email")}: <b dir="ltr">{s.email}</b></div>
+          <div>
+            <div className="mb-1 text-sm text-slate-500">{t("Sign-up link")}</div>
+            <code className="block overflow-x-auto rounded-lg bg-slate-100 px-3 py-2 text-xs whitespace-nowrap dark:bg-slate-800" dir="ltr">{link}</code>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button className="btn-secondary" onClick={() => { navigator.clipboard?.writeText(message); setCopied(true); }}><Copy size={16} />{t(copied ? "Copied" : "Copy invite message")}</button>
+            <a className="btn bg-emerald-600 text-white hover:bg-emerald-700" href={`https://wa.me/${intl}?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener"><Send size={16} />{t("Send on WhatsApp")}</a>
+          </div>
+          <p className="text-xs text-slate-500">{t("Demo: the link works in this browser only, because demo data isn't shared between devices.")}</p>
+        </div>
+      )}
+
+      {s.portal === "active" && (
+        <div className="border-t border-slate-100 px-5 py-4 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-400">
+          {t("{name} signs in with {email}.", { name: s.name.split(" ")[0], email: s.email })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function InviteDialog({ studentId, onClose }: { studentId: string; onClose: () => void }) {
+  const db = useDb();
+  const { t } = useI18n();
+  const s = db.students.find((x) => x.id === studentId)!;
+  const [email, setEmail] = useState(s.email);
+  const [err, setErr] = useState("");
+
+  const invite = () => {
+    const e = email.trim();
+    if (!/^\S+@\S+\.\S+$/.test(e)) return setErr(t("Enter a valid email address."));
+    if (db.students.some((x) => x.id !== s.id && x.email.trim().toLowerCase() === e.toLowerCase()))
+      return setErr(t("Another student already uses this email."));
+    mutate((d) => {
+      const x = d.students.find((y) => y.id === s.id)!;
+      x.email = e;
+      x.portal = "invited";
+    });
+    onClose();
+  };
+
+  return (
+    <Modal open onClose={onClose} title={t("Invite to the student portal")}
+      footer={<><button className="btn-secondary" onClick={onClose}>{t("Cancel")}</button><button className="btn-primary" onClick={invite}>{t("Invite to portal")}</button></>}>
+      <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">{t("The student creates an account with this email address. Their portal is read-only and shows only their own data.")}</p>
+      <label className="block">
+        <span className="label">{t("Student email")}<span className="text-red-500"> *</span></span>
+        <input className="input" type="email" dir="ltr" value={email} onChange={(e) => { setEmail(e.target.value); setErr(""); }} onKeyDown={(e) => e.key === "Enter" && invite()} />
+      </label>
+      {err && <p className="mt-3 text-sm text-red-600">{err}</p>}
     </Modal>
   );
 }

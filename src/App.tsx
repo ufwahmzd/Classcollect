@@ -16,6 +16,7 @@ import Instructors from "./pages/Instructors";
 import SettingsPage from "./pages/Settings";
 import ReceiptPage from "./pages/Receipt";
 import Portal from "./pages/portal/Portal";
+import StudentSignup from "./pages/portal/Signup";
 
 // Hash-based URLs (#/students) so the app works on GitHub Pages without server rewrites.
 export default function App() {
@@ -23,6 +24,7 @@ export default function App() {
   return (
     <HashRouter>
       <Routes>
+        {!user && <Route path="/portal/signup" element={<StudentSignup />} />}
         {!user && <Route path="*" element={<Login />} />}
         {user && <Route path="/receipt/:id" element={<ReceiptPage />} />}
         {user?.kind === "student" && <Route path="*" element={<Portal />} />}
