@@ -2,32 +2,53 @@
 
 A free, open collection of class notes, summaries and study resources.
 
+**Website:** https://ufwahmzd.github.io/Classcollect/
+
+Browse notes by course, search every note at once, and read them on a phone or
+computer.
+
 ## Layout
 
-Each course gets its own folder, named after the course:
+Each course gets its own folder inside `courses/`, named after the course:
 
 ```
 Classcollect/
-├── course-1/
-├── course-2/
-└── course-3/
+├── courses/
+│   ├── course-1/
+│   │   ├── notes/          lecture notes and summaries
+│   │   ├── exercises/      practice problems with worked solutions
+│   │   └── resources.md    links to useful readings, videos and tools
+│   └── course-2/
+├── site/                   the website (HTML, CSS, JavaScript)
+└── scripts/build.py        turns the notes into the website
 ```
 
-Each course folder can hold:
+Notes are Markdown (`.md`) files. On the website:
 
-- `notes/`: lecture notes and summaries
-- `exercises/`: practice problems with worked solutions
-- `resources.md`: links to useful readings, videos and tools
+- The course name comes from the folder name: `course-1` shows as **Course 1**.
+- A note's title comes from its first `# Heading`.
+- Number prefixes such as `01-` set the order and are hidden.
 
-## How to use it
+`courses/example-course/` shows how it works. Delete it once you have real notes.
 
-- **Browse** the course folders on GitHub.
-- **Download** everything with the green **Code → Download ZIP** button.
-- **Clone** the repository:
+## Adding notes
 
-  ```bash
-  git clone https://github.com/ufwahmzd/Classcollect.git
-  ```
+**On GitHub:** open the course folder, click **Add file → Create new file**
+(or **Upload files**), and commit. The website updates by itself within a
+couple of minutes.
+
+**On your computer:**
+
+```bash
+git clone https://github.com/ufwahmzd/Classcollect.git
+cd Classcollect
+# add or edit .md files in courses/, then preview:
+python3 scripts/build.py
+python3 -m http.server -d _site
+# open http://localhost:8000
+```
+
+Then commit and push to `main` to publish.
 
 ## Contributing
 
