@@ -1,0 +1,143 @@
+import { useEffect, useRef, type ReactNode } from "react";
+import { X, Search } from "lucide-react";
+import { useI18n } from "../lib/i18n";
+
+export function PageHeader({ title, subtitle, actions, back }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; back?: ReactNode }) {
+  return (
+    <div className="mb-6">
+      {back}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
+          {subtitle && <div className="mt-1 text-slate-500 dark:text-slate-400">{subtitle}</div>}
+        </div>
+        {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      </div>
+    </div>
+  );
+}
+
+const TONES = {
+  indigo: "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300",
+  sky: "bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300",
+  green: "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300",
+  amber: "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300",
+  red: "bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-300",
+} as const;
+export type Tone = keyof typeof TONES;
+
+export function StatCard({ label, value, hint, icon, tone = "indigo", hintClass }: { label: string; value: ReactNode; hint?: ReactNode; icon: ReactNode; tone?: Tone; hintClass?: string }) {
+  return (
+    <div className="card p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-sm text-slate-500 dark:text-slate-400">{label}</div>
+          <div className="mt-2 text-2xl font-bold tracking-tight tabular-nums">{value}</div>
+        </div>
+        <div className={`grid size-10 shrink-0 place-items-center rounded-lg ${TONES[tone]}`}>{icon}</div>
+      </div>
+      {hint && <div className={`mt-3 text-sm ${hintClass ?? "text-slate-500 dark:text-slate-400"}`}>{hint}</div>}
+    </div>
+  );
+}
+
+const BADGES = {
+  green: "bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/30",
+  red: "bg-red-50 text-red-700 ring-red-200 dark:bg-red-500/10 dark:text-red-300 dark:ring-red-500/30",
+  amber: "bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30",
+  sky: "bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-500/30",
+  indigo: "bg-indigo-50 text-indigo-700 ring-indigo-200 dark:bg-indigo-500/10 dark:text-indigo-300 dark:ring-indigo-500/30",
+  gray: "bg-slate-100 text-slate-700 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700",
+} as const;
+export type BadgeTone = keyof typeof BADGES;
+
+export function Badge({ tone = "gray", children }: { tone?: BadgeTone; children: ReactNode }) {
+  return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset ${BADGES[tone]}`}>{children}</span>;
+}
+
+export function Tabs<K extends string>({ tabs, value, onChange, end }: { tabs: { key: K; label: string; count?: number }[]; value: K; onChange: (k: K) => void; end?: ReactNode }) {
+  const { num } = useI18n();
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 dark:border-slate-800">
+      <div className="-mb-px flex gap-1 overflow-x-auto" role="tablist">
+        {tabs.map((tab) => {
+          const active = tab.key === value;
+          return (
+            <button
+              key={tab.key}
+              role="tab"
+              aria-selected={active}
+              onClick={() => onChange(tab.key)}
+              className={`flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-medium whitespace-nowrap transition-colors ${
+                active ? "border-brand-600 text-brand-600 dark:text-brand-500" : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+              }`}
+            >
+              {tab.label}
+              {tab.count !== undefined && (
+                <span className={`rounded-full px-2 py-0.5 text-xs ${active ? "bg-brand-50 text-brand-600 dark:bg-brand-600/20" : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"}`}>
+                  {num(tab.count)}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      {end && <div className="py-2">{end}</div>}
+    </div>
+  );
+}
+
+export function Modal({ open, onClose, title, children, footer, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    const first = ref.current?.querySelector<HTMLElement>("input, select, textarea, button");
+    first?.focus();
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-0 backdrop-blur-sm sm:items-start sm:p-4 sm:pt-[8vh]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={title} className={`flex max-h-[92vh] w-full flex-col rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl dark:bg-slate-900 ${wide ? "sm:max-w-3xl" : "sm:max-w-xl"}`}>
+        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 dark:border-slate-800">
+          <h2 className="text-lg font-semibold">{title}</h2>
+          <button className="icon-btn" onClick={onClose} aria-label="Close"><X size={18} /></button>
+        </div>
+        <div className="overflow-y-auto px-6 py-5">{children}</div>
+        {footer && <div className="flex justify-end gap-2 rounded-b-2xl border-t border-slate-200 bg-slate-50 px-6 py-4 dark:border-slate-800 dark:bg-slate-900/60">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+export function Field({ label, required, children, hint, className }: { label: string; required?: boolean; children: ReactNode; hint?: ReactNode; className?: string }) {
+  return (
+    <label className={`block ${className ?? ""}`}>
+      <span className="label">
+        {label}
+        {required && <span className="text-red-500"> *</span>}
+      </span>
+      {children}
+      {hint && <span className="mt-1 block text-xs text-slate-500">{hint}</span>}
+    </label>
+  );
+}
+
+export function SearchInput({ value, onChange, placeholder, className }: { value: string; onChange: (v: string) => void; placeholder: string; className?: string }) {
+  return (
+    <div className={`relative ${className ?? ""}`}>
+      <Search size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-slate-400" />
+      <input type="search" className="input ps-9" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} />
+    </div>
+  );
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <div className="px-4 py-12 text-center text-sm text-slate-500 dark:text-slate-400">{children}</div>;
+}
+
+export function confirmDialog(message: string) {
+  return window.confirm(message);
+}

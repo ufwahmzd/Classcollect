@@ -1,68 +1,101 @@
-# Classcollect
+# ClassCollect
 
-A free, open collection of class notes, summaries and study resources.
+A management platform for training centers: students, courses, attendance,
+payments and installments, in Arabic and English, priced in EGP.
 
-**Website:** https://ufwahmzd.github.io/Classcollect/
+**Live demo:** https://ufwahmzd.github.io/Classcollect/
 
-Browse notes by course, search every note at once, and read them on a phone or
-computer.
+| Demo account | Email | Password |
+| --- | --- | --- |
+| Center staff (owner) | `demo@classcollect.app` | `Demo@ClassCollect2026` |
+| Student portal | `student@classcollect.app` | `Demo@Student2026` |
 
-## Layout
+The sign-in page also has one-click buttons for both.
 
-Each course gets its own folder inside `courses/`, named after the course:
+## What it does
 
-```
-Classcollect/
-├── courses/
-│   ├── course-1/
-│   │   ├── notes/          lecture notes and summaries
-│   │   ├── exercises/      practice problems with worked solutions
-│   │   └── resources.md    links to useful readings, videos and tools
-│   └── course-2/
-├── site/                   the website (HTML, CSS, JavaScript)
-└── scripts/build.py        turns the notes into the website
-```
+**For the center's staff**
 
-Notes are Markdown (`.md`) files. On the website:
+- **Dashboard:** active students, active courses, money collected this month,
+  outstanding balances, overdue installments, a 12-month revenue chart,
+  upcoming classes and recent transactions.
+- **Students:** search by name, phone or email; filter by status, balance and
+  registration date; add, edit, delete (or deactivate when payments exist);
+  export to CSV.
+- **Student profile:** fees, paid, balance and attendance %, with tabs for
+  enrollments, payments, installments and attendance; enroll in a group;
+  invite the student to the portal by copying the message or sending it on WhatsApp.
+- **Courses and groups:** price, duration and instructor; several groups per
+  course, each with its own weekly schedule, room, capacity and dates.
+- **Attendance:** pick a group and date, mark each student present, late or
+  absent, and review history and attendance % per student.
+- **Payments:** cash, card, bank transfer or mobile wallet, full or partial.
+  Shows the agreed price, already paid and remaining balance, and blocks
+  overpayment. Each payment gets a receipt number that is never reused.
+- **Receipts:** printable receipt with the center's details, in English or
+  Arabic; "Print / Save as PDF" uses the browser's print dialog.
+- **Installments:** payments are applied to installments in due-date order, so
+  each one shows as paid, partial, upcoming or overdue (with days late).
+- **Expenses:** monthly running costs and net profit.
+- **Instructors:** fixed (per student) or percentage commission; earned, paid
+  out and still owed.
+- **Reports:** monthly revenue, outstanding balances, payment history,
+  attendance, course profitability and instructor earnings, each exportable to CSV.
+- **Settings:** center details and receipt footer, staff with roles (owner,
+  admin, accountant, receptionist), and subscription plans (Free, Starter
+  299 EGP, Growth 499 EGP).
 
-- The course name comes from the folder name: `course-1` shows as **Course 1**.
-- A note's title comes from its first `# Heading`.
-- Number prefixes such as `01-` set the order and are hidden.
+**For students:** a read-only portal with their balance, total paid, next
+installment, attendance, courses with schedules, payments with receipts, and
+installments.
 
-`courses/example-course/` shows how it works. Delete it once you have real notes.
+**Everywhere:** full Arabic right-to-left layout, dark mode, and a layout
+that works on phones.
 
-## Adding notes
+## How the demo stores data
 
-**On GitHub:** open the course folder, click **Add file → Create new file**
-(or **Upload files**), and commit. The website updates by itself within a
-couple of minutes.
+This version has no server. The demo center ("Nile Bridge Training Academy")
+and all its students, payments and amounts are **fictional**, generated in the
+browser and saved in that browser's local storage. Changes you make stay on
+your device only. **Settings → Center → Reset demo data** starts over.
 
-**On your computer:**
+All data access goes through `src/lib/store.ts`, so a real database (for
+example Supabase with Postgres and row-level security) can replace it without
+changing the screens.
+
+## Run it on your computer
+
+Requires [Node.js](https://nodejs.org) 20 or newer.
 
 ```bash
 git clone https://github.com/ufwahmzd/Classcollect.git
 cd Classcollect
-# add or edit .md files in courses/, then preview:
-python3 scripts/build.py
-python3 -m http.server -d _site
-# open http://localhost:8000
+npm install
+npm run dev        # open the address it prints, e.g. http://localhost:5173
 ```
 
-Then commit and push to `main` to publish.
+`npm run build` type-checks and builds the site into `dist/`. Every push to
+`main` deploys it to GitHub Pages automatically.
 
-## Contributing
+## Project layout
 
-Corrections and additions are welcome:
+```
+src/
+├── lib/
+│   ├── types.ts      data model (centers, students, groups, payments…)
+│   ├── logic.ts      balances, installment allocation, attendance, commissions
+│   ├── seed.ts       fictional demo data
+│   ├── store.ts      demo backend and sign-in (swap for a real backend here)
+│   ├── i18n.tsx      language, number, date and money formatting
+│   └── ar.ts         Arabic translations
+├── components/       layout, shared UI and forms
+└── pages/            one file per screen; pages/portal/ is the student portal
+```
 
-1. Fork the repository.
-2. Add or fix notes in the matching course folder.
-3. Open a pull request with a short description of the change.
+## Built with
 
-Please share only your own work or material you are allowed to share. Do not
-upload copyrighted textbooks, slides or exam papers.
+React, TypeScript, Vite, Tailwind CSS, React Router and Lucide icons.
 
 ## License
 
-Released under the [MIT License](LICENSE). You are free to use, copy, modify
-and share this material, including commercially, as long as the copyright and
-license notice are kept.
+Released under the [MIT License](LICENSE).

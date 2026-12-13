@@ -1,0 +1,183 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { Wallet, CheckCircle2, CalendarClock, CalendarCheck, User, MapPin, CalendarDays, LogOut, Download } from "lucide-react";
+import { signOut, useDb, useUser } from "../../lib/store";
+import { useI18n } from "../../lib/i18n";
+import { attendanceFor, installmentsForEnrollment, studentEnrollments, studentTotals } from "../../lib/logic";
+import { StatCard, Tabs, Badge, Empty } from "../../components/ui";
+import { ScheduleChips, InstallmentBadge, ActiveBadge } from "../../components/bits";
+import { LangButton, ThemeButton } from "../../components/Layout";
+import { METHOD_LABEL } from "../../components/dialogs";
+
+type Tab = "courses" | "payments" | "installments" | "attendance";
+
+/** Read-only portal a student sees after signing in. */
+export default function Portal() {
+  const db = useDb();
+  const user = useUser();
+  const { t, money, date, num, setLang } = useI18n();
+  const [tab, setTab] = useState<Tab>("courses");
+
+  // First visit opens in the center's default language.
+  useEffect(() => {
+    if (!localStorage.getItem("classcollect.lang")) setLang(db.center.defaultLang);
+  }, [db.center.defaultLang, setLang]);
+
+  const s = user?.kind === "student" ? db.students.find((x) => x.id === user.studentId) : undefined;
+  if (!s) return <Empty>{t("Student not found.")}</Empty>;
+
+  const enrolls = studentEnrollments(db, s.id).filter((e) => e.enrollment.status !== "withdrawn");
+  const totals = studentTotals(db, s.id);
+  const att = attendanceFor(db, s.id);
+  const ids = enrolls.map((e) => e.enrollment.id);
+  const payments = db.payments.filter((p) => ids.includes(p.enrollmentId)).sort((a, b) => b.date.localeCompare(a.date));
+  const insts = enrolls.flatMap((e) => installmentsForEnrollment(db, e.enrollment.id).map((i) => ({ ...i, info: e }))).sort((a, b) => a.installment.dueDate.localeCompare(b.installment.dueDate));
+  const next = insts.find((i) => i.remaining > 0);
+  const overdue = insts.some((i) => i.status === "overdue");
+  const sessions = db.sessions.filter((x) => x.marks[s.id]).sort((a, b) => b.date.localeCompare(a.date));
+
+  return (
+    <div className="min-h-screen">
+      <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:px-6">
+          <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-600 text-lg font-bold text-white">{db.center.name.charAt(0)}</div>
+          <div className="min-w-0">
+            <div className="truncate font-semibold" dir="auto">{db.center.name}</div>
+            <div className="text-xs text-slate-500">{t("Student portal")}</div>
+          </div>
+          <div className="ms-auto flex items-center gap-2">
+            <ThemeButton />
+            <LangButton className="px-3" />
+            <button className="icon-btn size-9" onClick={signOut} aria-label={t("Sign out")} title={t("Sign out")}><LogOut size={18} /></button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+        <h1 className="text-2xl font-bold sm:text-3xl">{t("Hello, {name}", { name: s.name.split(" ")[0] })}</h1>
+        <p className="mt-1 text-slate-500">{t("Your courses, payments and attendance at {center}", { center: db.center.name })}</p>
+
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard label={t("Remaining balance")} value={<span className={overdue ? "text-red-600" : ""}>{money(totals.balance)}</span>} icon={<Wallet size={20} />} tone={overdue ? "red" : "amber"}
+            hint={t("of {total} total fees", { total: money(totals.fees) })} />
+          <StatCard label={t("Total paid")} value={money(totals.paid)} icon={<CheckCircle2 size={20} />} tone="green" />
+          <StatCard label={t("Next installment")} value={next ? money(next.remaining) : "—"} icon={<CalendarClock size={20} />} tone="indigo"
+            hint={next ? (next.status === "overdue" ? <span className="text-red-600">{t("Overdue since {d}", { d: date(next.installment.dueDate) })}</span> : t("Due {d}", { d: date(next.installment.dueDate) })) : t("All paid")} />
+          <StatCard label={t("Attendance")} value={att.rate == null ? "—" : `${num(att.rate, 1)}%`} icon={<CalendarCheck size={20} />} tone="sky" hint={t("Present or late, across all classes")} />
+        </div>
+
+        <div className="card mt-6">
+          <Tabs value={tab} onChange={setTab} tabs={[
+            { key: "courses", label: t("My courses"), count: enrolls.length },
+            { key: "payments", label: t("Payments"), count: payments.length },
+            { key: "installments", label: t("Installments"), count: insts.length },
+            { key: "attendance", label: t("Attendance"), count: sessions.length },
+          ]} />
+
+          {tab === "courses" && (
+            <div className="grid gap-4 p-4 md:grid-cols-2">
+              {enrolls.map((e) => {
+                const g = db.groups.find((x) => x.id === e.enrollment.groupId)!;
+                const ins = db.instructors.find((i) => i.id === g.instructorId);
+                const a = attendanceFor(db, s.id, g.id);
+                const pct = e.enrollment.agreedPrice ? (e.paid / e.enrollment.agreedPrice) * 100 : 100;
+                return (
+                  <div key={e.enrollment.id} className="rounded-xl border border-slate-200 p-5 dark:border-slate-800">
+                    <div className="flex items-start justify-between gap-3">
+                      <div><div className="text-lg font-semibold">{e.courseName}</div><div className="text-slate-500">{e.groupName}</div></div>
+                      <ActiveBadge status={e.enrollment.status} />
+                    </div>
+                    <div className="mt-4 space-y-2.5 text-sm">
+                      {ins && <div className="flex items-center gap-2.5"><User size={16} className="text-slate-400" />{ins.name}</div>}
+                      <div className="flex items-start gap-2.5"><CalendarClock size={16} className="mt-0.5 shrink-0 text-slate-400" /><ScheduleChips schedule={g.schedule} /></div>
+                      {g.room && <div className="flex items-center gap-2.5"><MapPin size={16} className="text-slate-400" />{g.room}</div>}
+                      <div className="flex items-center gap-2.5"><CalendarDays size={16} className="text-slate-400" />{date(g.startDate)} – {date(g.endDate)}</div>
+                    </div>
+                    <div className="mt-4">
+                      <div className="flex justify-between text-sm"><span className="text-slate-500">{t("{a} paid of {b}", { a: money(e.paid), b: money(e.enrollment.agreedPrice) })}</span>{e.balance > 0 && <b className="text-amber-600">{money(e.balance)}</b>}</div>
+                      <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} /></div>
+                    </div>
+                    <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-sm dark:border-slate-800">
+                      <span className="text-slate-500">{t("{n} sessions recorded", { n: num(a.total) })}</span>
+                      {a.rate != null && <Badge tone={a.rate >= 85 ? "green" : a.rate >= 70 ? "amber" : "red"}>{num(a.rate, 1)}%</Badge>}
+                    </div>
+                  </div>
+                );
+              })}
+              {!enrolls.length && <Empty>{t("You are not enrolled in any course yet.")}</Empty>}
+            </div>
+          )}
+
+          {tab === "payments" && (
+            <div className="table-wrap">
+              <table className="table">
+                <thead><tr><th>{t("Receipt")}</th><th>{t("Date")}</th><th>{t("Course")}</th><th>{t("Method")}</th><th className="num">{t("Amount")}</th><th /></tr></thead>
+                <tbody>
+                  {payments.map((p) => {
+                    const e = enrolls.find((x) => x.enrollment.id === p.enrollmentId);
+                    return (
+                      <tr key={p.id}>
+                        <td>#{p.receiptNo}</td>
+                        <td className="whitespace-nowrap">{date(p.date)}</td>
+                        <td>{e?.courseName}</td>
+                        <td>{t(METHOD_LABEL[p.method])}</td>
+                        <td className="num font-semibold text-emerald-600">{money(p.amount)}</td>
+                        <td className="text-end"><Link to={`/receipt/${p.id}`} className="btn-secondary btn-sm"><Download size={14} />{t("Receipt")}</Link></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {!payments.length && <Empty>{t("No payments yet.")}</Empty>}
+            </div>
+          )}
+
+          {tab === "installments" && (
+            <div className="table-wrap">
+              <table className="table">
+                <thead><tr><th>{t("Course")}</th><th>{t("Due date")}</th><th className="num">{t("Amount")}</th><th className="num">{t("Paid")}</th><th className="num">{t("Remaining")}</th><th>{t("Status")}</th></tr></thead>
+                <tbody>
+                  {insts.map((i) => (
+                    <tr key={i.installment.id}>
+                      <td>{i.info.courseName}</td>
+                      <td className="whitespace-nowrap">{date(i.installment.dueDate)}</td>
+                      <td className="num">{money(i.installment.amount)}</td>
+                      <td className="num">{money(i.paid)}</td>
+                      <td className="num font-semibold">{money(i.remaining)}</td>
+                      <td><InstallmentBadge status={i.status} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!insts.length && <Empty>{t("No installments.")}</Empty>}
+            </div>
+          )}
+
+          {tab === "attendance" && (
+            <div className="table-wrap">
+              <table className="table">
+                <thead><tr><th>{t("Date")}</th><th>{t("Course")}</th><th>{t("Status")}</th></tr></thead>
+                <tbody>
+                  {sessions.map((x) => {
+                    const g = db.groups.find((y) => y.id === x.groupId);
+                    const c = db.courses.find((y) => y.id === g?.courseId);
+                    const m = x.marks[s.id];
+                    return (
+                      <tr key={x.id}>
+                        <td className="whitespace-nowrap">{date(x.date, { weekday: "short", day: "numeric", month: "short" })}</td>
+                        <td>{c?.name}</td>
+                        <td><Badge tone={m === "present" ? "green" : m === "late" ? "amber" : "red"}>{t(m === "present" ? "Present" : m === "late" ? "Late" : "Absent")}</Badge></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {!sessions.length && <Empty>{t("No attendance recorded yet.")}</Empty>}
+            </div>
+          )}
+        </div>
+        <p className="mt-6 text-center text-sm text-slate-500">{t("This portal is read-only. For changes or questions, contact your training center.")}</p>
+      </main>
+    </div>
+  );
+}
