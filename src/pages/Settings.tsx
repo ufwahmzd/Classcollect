@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Check, Plus, Trash2, RotateCcw } from "lucide-react";
-import { mutate, resetDemo, useDb } from "../lib/store";
+import { Check, Plus, Trash2, RotateCcw, Copy } from "lucide-react";
+import { mutate, resetDemo, useAppState, useDb } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import { newId, PLANS } from "../lib/logic";
 import type { Lang, PlanId, Role } from "../lib/types";
@@ -39,6 +39,7 @@ export default function SettingsPage() {
 
 function CenterSettings() {
   const db = useDb();
+  const { mode } = useAppState();
   const { t } = useI18n();
   const [f, setF] = useState({ ...db.center });
   const [saved, setSaved] = useState(false);
@@ -66,18 +67,25 @@ function CenterSettings() {
         <button className="btn-primary" onClick={save}>{t("Save changes")}</button>
         {saved && <span className="flex items-center gap-1 text-sm text-emerald-600"><Check size={16} />{t("Saved")}</span>}
       </div>
-      <div className="mt-8 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-500/30 dark:bg-amber-500/10">
+      {mode === "demo" && <div className="mt-8 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-500/30 dark:bg-amber-500/10">
         <div className="font-medium">{t("Demo data")}</div>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{t("This demo saves everything in your browser only. Reset to start again with the original sample data.")}</p>
         <button className="btn-secondary mt-3" onClick={() => confirmDialog(t("Reset all demo data? Your changes will be lost.")) && resetDemo()}><RotateCcw size={16} />{t("Reset demo data")}</button>
-      </div>
+      </div>}
     </div>
   );
 }
 
+/** Link an invited staff member opens to create their account. */
+function staffJoinLink(email: string) {
+  return `${location.origin}${location.pathname}#/join?email=${encodeURIComponent(email)}`;
+}
+
 function StaffSettings() {
   const db = useDb();
+  const { mode } = useAppState();
   const { t } = useI18n();
+  const [copied, setCopied] = useState<string | null>(null);
   const [invite, setInvite] = useState(false);
   const owners = db.staff.filter((s) => s.role === "owner").length;
   return (
@@ -97,7 +105,16 @@ function StaffSettings() {
                     {ROLES.map((r) => <option key={r} value={r}>{t(r.charAt(0).toUpperCase() + r.slice(1))}</option>)}
                   </select>
                 </td>
-                <td><Badge tone={s.status === "active" ? "green" : "amber"}>{t(s.status === "active" ? "Active" : "Invited")}</Badge></td>
+                <td>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone={s.status === "active" ? "green" : "amber"}>{t(s.status === "active" ? "Active" : "Invited")}</Badge>
+                    {mode === "cloud" && s.status === "invited" && (
+                      <button className="btn-ghost btn-sm" onClick={() => { navigator.clipboard?.writeText(staffJoinLink(s.email)); setCopied(s.id); }}>
+                        <Copy size={14} />{t(copied === s.id ? "Copied" : "Copy invite link")}
+                      </button>
+                    )}
+                  </div>
+                </td>
                 <td className="text-end">
                   {!(s.role === "owner" && owners <= 1) && (
                     <button className="icon-btn hover:text-red-600" aria-label={t("Remove")} title={t("Remove")}
@@ -124,11 +141,14 @@ function StaffSettings() {
 
 function InviteStaff({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();
+  const db = useDb();
+  const { mode } = useAppState();
   const [f, setF] = useState({ name: "", email: "", role: "receptionist" as Role });
   const [err, setErr] = useState("");
   const save = () => {
     if (!f.name.trim()) return setErr(t("Name is required."));
     if (!/^\S+@\S+\.\S+$/.test(f.email)) return setErr(t("Enter a valid email address."));
+    if (db.staff.some((x) => x.email.trim().toLowerCase() === f.email.trim().toLowerCase())) return setErr(t("This person is already on your staff."));
     mutate((d) => d.staff.push({ id: newId("stf"), name: f.name.trim(), email: f.email.trim(), role: f.role, status: "invited" }));
     onClose();
   };
@@ -144,7 +164,9 @@ function InviteStaff({ onClose }: { onClose: () => void }) {
           </select>
         </Field>
         {err && <p className="text-sm text-red-600">{err}</p>}
-        <p className="text-xs text-slate-500">{t("In this demo no email is sent; the person is added as invited.")}</p>
+        <p className="text-xs text-slate-500">{t(mode === "cloud"
+          ? "They appear as invited. Copy their invite link from the staff list and send it to them; they create their account with this email."
+          : "In this demo no email is sent; the person is added as invited.")}</p>
       </div>
     </Modal>
   );

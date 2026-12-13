@@ -49,34 +49,65 @@ The sign-in page also has one-click buttons for both.
 installment, attendance, courses with schedules, payments with receipts, and
 installments.
 
-How a student gets in:
+**Accounts** (once connected to Supabase, see below):
 
-1. On the student's profile, staff click **Invite to portal** and confirm the
-   student's email.
-2. The profile shows the sign-up link, with buttons to copy an invitation
-   message or send it on WhatsApp.
-3. The student opens the link, which fills in their email, and creates a password.
-   Emails that weren't invited are refused.
-4. From then on the student signs in on the normal sign-in page. **Revoke
-   access** on their profile signs them out and blocks them straight away.
+- **Create a center:** an owner signs up with the center's name, confirms
+  their email and lands in an empty center of their own.
+- **Invite staff:** Settings → Staff & roles → Invite staff, then copy their
+  invite link. They create their account with that email and join the center.
+- **Invite students:** on a student's profile, **Invite to portal**, then copy
+  the message or send it on WhatsApp. The student creates a password and sees
+  only their own courses, payments and attendance.
+- **Sign in** on any device; **Forgot password?** emails a reset link.
+- **Remove a staff member** or **Revoke access** for a student and they lose
+  access straight away. Emails that weren't invited can't sign up.
 
 **Everywhere:** full Arabic right-to-left layout, dark mode, and a layout
 that works on phones.
 
-## How the demo stores data
+## Where the data is stored
 
-This version has no server, so a student invitation link only works in the
-same browser that created it. The demo center ("Nile Bridge Training Academy")
-and all its students, payments and amounts are **fictional**, generated in the
-browser and saved in that browser's local storage. Changes you make stay on
-your device only. **Settings → Center → Reset demo data** starts over.
+- **The demo** ("Nile Bridge Training Academy") is **fictional** sample data,
+  kept in your browser's local storage. Your changes stay on your device;
+  **Settings → Center → Reset demo data** starts over. The demo buttons always
+  open it, even after real accounts are switched on.
+- **Real centers** are stored in [Supabase](https://supabase.com) (Postgres).
+  Row-level security in the database makes sure each center only ever sees its
+  own data, and a student only sees their own records. Accounts, passwords and
+  emails are handled by Supabase Auth.
 
-Portal passwords are hashed before they are stored, but the hash is for the
-demo only; real student accounts need a proper backend such as Supabase Auth.
+Without Supabase settings the site runs as the demo only.
 
-All data access goes through `src/lib/store.ts`, so a real database (for
-example Supabase with Postgres and row-level security) can replace it without
-changing the screens.
+## Connect Supabase (real accounts)
+
+1. **Create a project** at [supabase.com](https://supabase.com) (the free plan
+   is enough).
+2. **Create the tables:** open **SQL Editor**, paste all of
+   [`supabase/schema.sql`](supabase/schema.sql) and click **Run**.
+3. **Set the website address:** **Authentication → URL Configuration**:
+   - Site URL: `https://ufwahmzd.github.io/Classcollect/`
+   - Redirect URLs: add `https://ufwahmzd.github.io/Classcollect/**`
+4. **Keep "Confirm email" on** (Authentication → Sign In / Providers → Email).
+   It stops someone signing up with an invited person's email.
+5. **Set up email sending:** Supabase's built-in email only reaches your own
+   team's addresses and a few emails an hour. For real staff and students add
+   an email provider under **Authentication → Emails → SMTP Settings** (for
+   example Resend or Brevo, both have free plans).
+6. **Connect the app:** copy the **Project URL** and the **anon / publishable
+   key** from **Project Settings → API** into `.env.production`:
+
+   ```
+   VITE_SUPABASE_URL=https://your-project.supabase.co
+   VITE_SUPABASE_ANON_KEY=your-anon-key
+   ```
+
+   These two values are public by design (every visitor's browser needs them);
+   the database rules are what protect the data. **Never** put the
+   `service_role` key in the app.
+
+After you push, the site rebuilds and **Create account** appears on the
+sign-in page. To try it on your computer instead, put the same two lines in
+`.env.local` and run `npm run dev`.
 
 ## Run it on your computer
 
@@ -100,16 +131,18 @@ src/
 │   ├── types.ts      data model (centers, students, groups, payments…)
 │   ├── logic.ts      balances, installment allocation, attendance, commissions
 │   ├── seed.ts       fictional demo data
-│   ├── store.ts      demo backend and sign-in (swap for a real backend here)
+│   ├── store.ts      data store and sign-in (demo or Supabase)
+│   ├── cloud.ts      Supabase: accounts, loading and saving
 │   ├── i18n.tsx      language, number, date and money formatting
 │   └── ar.ts         Arabic translations
 ├── components/       layout, shared UI and forms
 └── pages/            one file per screen; pages/portal/ is the student portal
+supabase/schema.sql   database tables, access rules and account linking
 ```
 
 ## Built with
 
-React, TypeScript, Vite, Tailwind CSS, React Router and Lucide icons.
+React, TypeScript, Vite, Tailwind CSS, React Router, Lucide icons and Supabase.
 
 ## License
 

@@ -2,9 +2,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   LayoutGrid, Users, BookOpen, CalendarCheck, Wallet, CalendarClock, Receipt, BarChart3,
-  GraduationCap, Settings, LogOut, Menu, X, Languages, Moon, Sun,
+  GraduationCap, Settings, LogOut, Menu, X, Languages, Moon, Sun, Loader2, CloudCheck,
 } from "lucide-react";
-import { useDb, useUser, signOut } from "../lib/store";
+import { useDb, useUser, signOut, useAppState, dismissSyncError } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import { Logo } from "./Logo";
 
@@ -43,6 +43,28 @@ export function ThemeButton() {
     <button className="icon-btn size-9" onClick={() => setDark(!dark)} aria-label={t(dark ? "Light mode" : "Dark mode")} title={t(dark ? "Light mode" : "Dark mode")}>
       {dark ? <Sun size={18} /> : <Moon size={18} />}
     </button>
+  );
+}
+
+/** Cloud saving state: "Saving…" while changes are on their way, or the last error. */
+function SyncStatus() {
+  const { mode, saving, syncError } = useAppState();
+  const { t } = useI18n();
+  if (mode !== "cloud") return null;
+  if (syncError) {
+    return (
+      <button role="alert" onClick={dismissSyncError} title={t("Dismiss")}
+        className="max-w-[16rem] truncate rounded-lg bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 sm:max-w-md dark:bg-red-500/10 dark:text-red-300">
+        {t(syncError)}
+      </button>
+    );
+  }
+  return (
+    <span className="hidden items-center gap-1.5 text-xs text-slate-500 sm:flex" aria-live="polite">
+      {saving > 0
+        ? <><Loader2 size={14} className="animate-spin" />{t("Saving…")}</>
+        : <><CloudCheck size={14} className="text-emerald-600" />{t("All changes saved")}</>}
+    </span>
   );
 }
 
@@ -110,6 +132,7 @@ export function Layout() {
         <button className="icon-btn size-9 lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu"><Menu size={20} /></button>
         <div className="lg:hidden"><Logo small /></div>
         <div className="ms-auto flex items-center gap-2 sm:gap-3">
+          <SyncStatus />
           <ThemeButton />
           <LangButton className="px-3" />
           {me && (

@@ -1,17 +1,23 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { signUpStudent } from "../../lib/store";
+import { signUpInvited } from "../../lib/store";
 import { useI18n } from "../../lib/i18n";
-import { AuthShell } from "../../components/AuthShell";
+import { AuthShell, CheckEmail, FormError } from "../../components/AuthShell";
 
-/** Opened from the invitation link a center sends: #/portal/signup?email=... */
-export default function StudentSignup() {
+/**
+ * Opened from the invitation link a center sends:
+ *   #/portal/signup?email=…  a student's portal invitation
+ *   #/join?email=…           a staff invitation
+ */
+export default function InvitedSignup({ staff = false }: { staff?: boolean }) {
   const { t } = useI18n();
   const [params] = useSearchParams();
   const [email, setEmail] = useState(params.get("email") ?? "");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
 
   // Follow the link's email, even if the page was already open.
   const linkEmail = params.get("email");
@@ -20,18 +26,25 @@ export default function StudentSignup() {
     setError(null);
   }, [linkEmail]);
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (password !== confirm) return setError(t("The passwords don't match."));
-    const err = signUpStudent(email, password);
-    setError(err ? t(err) : null);
+    setBusy(true);
+    const r = await signUpInvited(email, password);
+    setBusy(false);
+    if ("error" in r) setError(t(r.error));
+    else if (r.done === "check-email") setSent(true);
   };
+
+  if (sent) return <AuthShell><CheckEmail email={email.trim()} /><BackToSignIn /></AuthShell>;
 
   return (
     <AuthShell>
-      <h1 className="text-3xl font-bold tracking-tight">{t("Create your student account")}</h1>
+      <h1 className="text-3xl font-bold tracking-tight">{t(staff ? "Join your team on ClassCollect" : "Create your student account")}</h1>
       <p className="mt-2 text-slate-500 dark:text-slate-400">
-        {t("Use the email address your training center invited. You will see your courses, payments, receipts and attendance.")}
+        {t(staff
+          ? "Use the email address your training center invited, then choose a password."
+          : "Use the email address your training center invited. You will see your courses, payments, receipts and attendance.")}
       </p>
       <form onSubmit={submit} className="mt-8 space-y-5">
         <label className="block">
@@ -47,12 +60,19 @@ export default function StudentSignup() {
           <span className="label">{t("Confirm password")}<span className="text-red-500"> *</span></span>
           <input className="input py-2.5" type="password" dir="ltr" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
         </label>
-        {error && <div role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">{error}</div>}
-        <button className="btn-primary w-full py-2.5">{t("Create account")}</button>
+        {error && <FormError>{error}</FormError>}
+        <button className="btn-primary w-full py-2.5" disabled={busy}>{t(busy ? "Creating account…" : "Create account")}</button>
       </form>
-      <p className="mt-6 text-center text-sm text-slate-600 dark:text-slate-400">
-        {t("Already have an account?")} <Link to="/" className="font-medium text-brand-600 hover:underline">{t("Sign in")}</Link>
-      </p>
+      <BackToSignIn />
     </AuthShell>
+  );
+}
+
+export function BackToSignIn() {
+  const { t } = useI18n();
+  return (
+    <p className="mt-6 text-center text-sm text-slate-600 dark:text-slate-400">
+      {t("Already have an account?")} <Link to="/" className="font-medium text-brand-600 hover:underline">{t("Sign in")}</Link>
+    </p>
   );
 }

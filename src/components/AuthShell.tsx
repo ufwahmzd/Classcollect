@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, MailCheck } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { Logo } from "./Logo";
 import { LangButton, ThemeButton } from "./Layout";
@@ -31,6 +31,25 @@ export function AuthShell({ children }: { children: ReactNode }) {
         </div>
         <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-6 pb-12">{children}</div>
       </div>
+    </div>
+  );
+}
+
+export function FormError({ children }: { children: ReactNode }) {
+  return <div role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">{children}</div>;
+}
+
+/** Shown after signing up when the account still needs its email confirmed. */
+export function CheckEmail({ email }: { email: string }) {
+  const { t } = useI18n();
+  return (
+    <div className="text-center">
+      <div className="mx-auto grid size-14 place-items-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10"><MailCheck size={28} /></div>
+      <h1 className="mt-5 text-2xl font-bold tracking-tight">{t("Check your email")}</h1>
+      <p className="mt-3 text-slate-600 dark:text-slate-300">
+        {t("We sent a confirmation link to {email}. Open it to activate your account, then sign in.", { email })}
+      </p>
+      <p className="mt-3 text-sm text-slate-500">{t("Can't find it? Look in your spam folder.")}</p>
     </div>
   );
 }

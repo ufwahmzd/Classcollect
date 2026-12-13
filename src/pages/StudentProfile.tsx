@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Pencil, Wallet, CalendarClock, CalendarCheck, Phone, Mail, Plus, Trash2, GraduationCap, Copy, Send, Printer, UserX } from "lucide-react";
-import { mutate, useDb } from "../lib/store";
+import { mutate, useAppState, useDb } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import { attendanceFor, installmentsForEnrollment, studentEnrollments, studentTotals } from "../lib/logic";
 import { PageHeader, StatCard, Tabs, Badge, Empty, Modal, confirmDialog } from "../components/ui";
@@ -209,6 +209,7 @@ function signupLink(email: string) {
 
 function PortalCard({ studentId, onInvite }: { studentId: string; onInvite: () => void }) {
   const db = useDb();
+  const { mode } = useAppState();
   const { t } = useI18n();
   const s = db.students.find((x) => x.id === studentId)!;
   const [copied, setCopied] = useState(false);
@@ -252,7 +253,7 @@ function PortalCard({ studentId, onInvite }: { studentId: string; onInvite: () =
             <button className="btn-secondary" onClick={() => { navigator.clipboard?.writeText(message); setCopied(true); }}><Copy size={16} />{t(copied ? "Copied" : "Copy invite message")}</button>
             <a className="btn bg-emerald-600 text-white hover:bg-emerald-700" href={`https://wa.me/${intl}?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener"><Send size={16} />{t("Send on WhatsApp")}</a>
           </div>
-          <p className="text-xs text-slate-500">{t("Demo: the link works in this browser only, because demo data isn't shared between devices.")}</p>
+          {mode === "demo" && <p className="text-xs text-slate-500">{t("Demo: the link works in this browser only, because demo data isn't shared between devices.")}</p>}
         </div>
       )}
 
