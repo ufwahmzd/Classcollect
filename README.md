@@ -1,25 +1,16 @@
 # Classcollect
 
-A free, open collection of class notes, summaries and study resources for a
-Business Information Systems degree.
+A free, open collection of class notes, summaries and study resources.
 
-## Courses
+## Layout
 
-| Course | Topics covered |
-| --- | --- |
-| **Accounting** | Double-entry bookkeeping, journals and ledgers, financial statements, adjusting entries |
-| **E-commerce** | Online business models, digital marketing, payment systems, platforms and logistics |
-| **Macroeconomics** | GDP and national income, inflation, unemployment, fiscal and monetary policy |
-| **Corporate Finance** | Time value of money, NPV and IRR, cost of capital, capital structure, valuation |
-
-## Suggested layout
+Each course gets its own folder, named after the course:
 
 ```
 Classcollect/
-├── accounting/
-├── e-commerce/
-├── macroeconomics/
-└── corporate-finance/
+├── course-1/
+├── course-2/
+└── course-3/
 ```
 
 Each course folder can hold:
