@@ -34,7 +34,7 @@ create table if not exists public.records (
   center_id uuid not null references public.centers (id) on delete cascade,
   collection text not null check (collection in (
     'staff', 'instructors', 'courses', 'groups', 'students', 'enrollments',
-    'installments', 'payments', 'sessions', 'expenses')),
+    'installments', 'payments', 'sessions', 'expenses', 'paymentRequests')),
   id text not null check (length(id) between 1 and 64),
   data jsonb not null,
   -- Filled in by a trigger from `data`.
@@ -49,6 +49,16 @@ create index if not exists records_group_idx on public.records (center_id, group
 -- A receipt number is never used twice inside a center.
 create unique index if not exists records_receipt_no_idx
   on public.records (center_id, ((data ->> 'receiptNo')::int)) where collection = 'payments';
+
+-- Tables created by an older version: allow the newer collections too.
+alter table public.records drop constraint if exists records_collection_check;
+alter table public.records add constraint records_collection_check check (collection in (
+  'staff', 'instructors', 'courses', 'groups', 'students', 'enrollments',
+  'installments', 'payments', 'sessions', 'expenses', 'paymentRequests'));
+-- One InstaPay transaction can only be reported once per center.
+create unique index if not exists records_instapay_ref_idx
+  on public.records (center_id, upper(data ->> 'reference'))
+  where collection = 'paymentRequests' and data ->> 'status' <> 'rejected';
 
 create table if not exists public.memberships (
   user_id uuid primary key references auth.users (id) on delete cascade,
@@ -96,12 +106,16 @@ $$;
 --                 delete) payments and the installments of a new enrollment
 create or replace function public.cc_can_write(col text, op text) returns boolean
 language sql stable security definer set search_path = '' as $$
+  -- paymentRequests: the app saves with insert-or-update, so 'insert' must
+  -- pass here; cc_records_check refuses a real new request from staff.
   select case public.cc_role()
     when 'owner' then true
     when 'admin' then true
     when 'accountant' then col in ('payments', 'installments', 'expenses', 'instructors')
+      or (col = 'paymentRequests' and op in ('insert', 'update'))
     when 'receptionist' then col in ('students', 'enrollments', 'sessions')
       or (col in ('payments', 'installments') and op = 'insert')
+      or (col = 'paymentRequests' and op in ('insert', 'update'))
     else false end
 $$;
 
@@ -253,7 +267,7 @@ begin
         and jsonb_typeof(d -> 'receiptNo') = 'number' and (d ->> 'receiptNo')::numeric = floor((d ->> 'receiptNo')::numeric)
         and (d ->> 'receiptNo')::numeric between 1 and 2000000000
         and public.cc_is_date(d ->> 'date')
-        and d ->> 'method' in ('cash', 'card', 'transfer', 'wallet')
+        and d ->> 'method' in ('cash', 'card', 'transfer', 'wallet', 'instapay')
         and coalesce(public.cc_text(d, 'notes', 1000), true)), false) then
       raise exception 'CC_INVALID: payment';
     end if;
@@ -289,6 +303,42 @@ begin
         and public.cc_text(d, 'description', 1000)), false) then
       raise exception 'CC_INVALID: expense';
     end if;
+
+  when 'paymentRequests' then
+    -- Created only by cc_submit_payment(); staff can only approve or reject.
+    if not coalesce((public.cc_exists(new.center_id, 'students', d ->> 'studentId')
+        and public.cc_exists(new.center_id, 'enrollments', d ->> 'enrollmentId')
+        and public.cc_num(d, 'amount') > 0 and public.cc_num(d, 'amount') <= 10000000
+        and public.cc_text(d, 'reference', 40) and length(d ->> 'reference') >= 4
+        and public.cc_text(d, 'senderName', 100)
+        and public.cc_is_date(d ->> 'paidAt')
+        and d ->> 'status' in ('pending', 'approved', 'rejected')
+        and coalesce(public.cc_text(d, 'note', 300), true)), false) then
+      raise exception 'CC_INVALID: payment request';
+    end if;
+    if by_user then
+      if tg_op = 'INSERT' then
+        -- An insert-or-update of an existing request continues as an update,
+        -- which runs this check again with the old row. Only refuse new ones.
+        if not exists (select 1 from public.records r where r.center_id = new.center_id
+            and r.collection = 'paymentRequests' and r.id = new.id) then
+          raise exception 'CC_FORBIDDEN: students report InstaPay payments from the portal';
+        end if;
+        return new;
+      end if;
+      if old.data ->> 'status' <> 'pending' then
+        raise exception 'CC_FORBIDDEN: this payment was already reviewed';
+      end if;
+      if (d - 'status' - 'reviewedAt' - 'paymentId' - 'note') <> (old.data - 'status' - 'reviewedAt' - 'paymentId' - 'note') then
+        raise exception 'CC_FORBIDDEN: only the review can change a payment request';
+      end if;
+      if d ->> 'status' = 'approved' and not exists (
+          select 1 from public.records p where p.center_id = new.center_id and p.collection = 'payments'
+            and p.id = d ->> 'paymentId' and p.data ->> 'enrollmentId' = d ->> 'enrollmentId'
+            and public.cc_num(p.data, 'amount') = public.cc_num(d, 'amount')) then
+        raise exception 'CC_INVALID: approving needs the matching payment';
+      end if;
+    end if;
   end case;
 
   new.updated_at := now();
@@ -299,6 +349,7 @@ begin
                               and e.collection = 'enrollments' and e.id = new.data ->> 'enrollmentId')
     when 'payments' then (select e.student_id from public.records e where e.center_id = new.center_id
                           and e.collection = 'enrollments' and e.id = new.data ->> 'enrollmentId')
+    when 'paymentRequests' then new.data ->> 'studentId'
     else null end;
   new.group_id := case new.collection
     when 'groups' then new.id
@@ -367,9 +418,25 @@ begin
       and jsonb_typeof(d -> 'nextReceiptNo') = 'number'), false) then
     raise exception 'CC_INVALID: center settings';
   end if;
+  if d ? 'instapay' and not coalesce((jsonb_typeof(d -> 'instapay' -> 'enabled') = 'boolean'
+      and public.cc_text(d -> 'instapay', 'address', 100)
+      and public.cc_text(d -> 'instapay', 'accountName', 100)
+      and public.cc_text(d -> 'instapay', 'phone', 20)
+      and public.cc_text(d -> 'instapay', 'link', 300)
+      and (d -> 'instapay' ->> 'link' = '' or d -> 'instapay' ->> 'link' ~ '^https://ipn\.eg/')
+      and (d -> 'instapay' ->> 'enabled' = 'false' or length(trim(d -> 'instapay' ->> 'address')) > 0)), false) then
+    raise exception 'CC_INVALID: InstaPay settings';
+  end if;
   if current_user = 'authenticated' then
-    if coalesce(public.cc_num(d, 'nextReceiptNo') < public.cc_num(old.data, 'nextReceiptNo'), true) then
-      raise exception 'CC_FORBIDDEN: the receipt counter can''t go back';
+    -- A screen opened before someone else recorded a payment holds an older
+    -- counter. Keep the newer one rather than refusing the whole save; the
+    -- counter never goes back.
+    if public.cc_num(d, 'nextReceiptNo') is null then
+      raise exception 'CC_INVALID: center settings';
+    end if;
+    if public.cc_num(d, 'nextReceiptNo') < public.cc_num(old.data, 'nextReceiptNo') then
+      d := jsonb_set(d, '{nextReceiptNo}', old.data -> 'nextReceiptNo');
+      new.data := d;
     end if;
     if d ->> 'plan' <> old.data ->> 'plan' and role <> 'owner' then
       raise exception 'CC_FORBIDDEN: only an owner can change the plan';
@@ -521,8 +588,64 @@ begin
                    case when r.data -> 'marks' ? m.record_id
                         then jsonb_build_object(m.record_id, r.data -> 'marks' -> m.record_id) else '{}'::jsonb end)), '[]')
                  from public.records r
-                 where r.center_id = m.center_id and r.collection = 'sessions' and r.group_id = any (groups_))
+                 where r.center_id = m.center_id and r.collection = 'sessions' and r.group_id = any (groups_)),
+    'paymentRequests', (select coalesce(jsonb_agg(r.data), '[]') from public.records r
+                        where r.center_id = m.center_id and r.collection = 'paymentRequests' and r.student_id = m.record_id),
+    'instapay', (select case when c.data -> 'instapay' ->> 'enabled' = 'true' then c.data -> 'instapay' end
+                 from public.centers c where c.id = m.center_id)
   );
+end $$;
+
+-- A student reports an InstaPay transfer. Checks that the course is theirs,
+-- the amount isn't more than they still owe (counting reports already
+-- waiting), and the transaction reference hasn't been used before.
+create or replace function public.cc_submit_payment(
+  p_enrollment text, p_amount numeric, p_reference text, p_sender text, p_paid_at date)
+returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  m public.memberships;
+  e public.records;
+  owed numeric;
+  waiting numeric;
+  ref text := upper(regexp_replace(coalesce(p_reference, ''), '\s', '', 'g'));
+  rid text;
+begin
+  select * into m from public.memberships where user_id = auth.uid() and kind = 'student';
+  if not found then raise exception 'CC_FORBIDDEN: not a student'; end if;
+  if not exists (select 1 from public.centers c where c.id = m.center_id and c.data -> 'instapay' ->> 'enabled' = 'true') then
+    raise exception 'CC_INVALID: InstaPay is not available';
+  end if;
+  select * into e from public.records r where r.center_id = m.center_id and r.collection = 'enrollments'
+    and r.id = p_enrollment and r.student_id = m.record_id and r.data ->> 'status' <> 'withdrawn';
+  if not found then raise exception 'CC_INVALID: course'; end if;
+  if ref !~ '^[A-Z0-9-]{4,40}$' then raise exception 'CC_INVALID: reference'; end if;
+  if p_amount is null or p_amount <= 0 or p_amount <> round(p_amount, 2) then raise exception 'CC_INVALID: amount'; end if;
+  if p_paid_at is null or p_paid_at > current_date + 1 or p_paid_at < current_date - 60 then
+    raise exception 'CC_INVALID: date';
+  end if;
+  if (select count(*) from public.records r where r.center_id = m.center_id and r.collection = 'paymentRequests'
+      and r.student_id = m.record_id and r.data ->> 'status' = 'pending') >= 5 then
+    raise exception 'CC_INVALID: too many payments waiting';
+  end if;
+  if exists (select 1 from public.records r where r.center_id = m.center_id and r.collection = 'paymentRequests'
+             and upper(r.data ->> 'reference') = ref and r.data ->> 'status' <> 'rejected') then
+    raise exception 'CC_INVALID: reference already used';
+  end if;
+
+  select public.cc_num(e.data, 'agreedPrice') - coalesce(sum(public.cc_num(p.data, 'amount')), 0) into owed
+    from public.records p where p.center_id = m.center_id and p.collection = 'payments' and p.data ->> 'enrollmentId' = e.id;
+  select coalesce(sum(public.cc_num(r.data, 'amount')), 0) into waiting
+    from public.records r where r.center_id = m.center_id and r.collection = 'paymentRequests'
+      and r.data ->> 'enrollmentId' = e.id and r.data ->> 'status' = 'pending';
+  if p_amount > owed - waiting + 0.005 then raise exception 'CC_INVALID: more than the remaining balance'; end if;
+
+  rid := 'prq_' || substr(md5(gen_random_uuid()::text), 1, 12);
+  insert into public.records (center_id, collection, id, data) values (m.center_id, 'paymentRequests', rid, jsonb_build_object(
+    'id', rid, 'studentId', m.record_id, 'enrollmentId', e.id, 'amount', p_amount, 'reference', ref,
+    'senderName', left(trim(coalesce(p_sender, '')), 100), 'paidAt', to_char(p_paid_at, 'YYYY-MM-DD'),
+    'createdAt', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'status', 'pending'));
+  return rid;
 end $$;
 
 -- Only signed-in users may call the app's functions; internal helpers are
@@ -533,6 +656,8 @@ revoke all on function public.cc_check_signup() from public, anon, authenticated
 revoke all on function public.cc_records_revoke() from public, anon, authenticated;
 grant execute on function public.cc_claim() to authenticated;
 grant execute on function public.cc_portal() to authenticated;
+revoke all on function public.cc_submit_payment(text, numeric, text, text, date) from public, anon;
+grant execute on function public.cc_submit_payment(text, numeric, text, text, date) to authenticated;
 
 -- ---------------------------------------------------------------- access rules
 

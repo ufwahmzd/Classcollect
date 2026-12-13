@@ -148,7 +148,7 @@ export function PaymentDialog({ open, onClose, studentId, enrollmentId }: { open
           <Field label={t("Payment date")} required><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           <Field label={t("Method")}>
             <select className="input" value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
-              {(["cash", "card", "transfer", "wallet"] as const).map((m) => <option key={m} value={m}>{t(METHOD_LABEL[m])}</option>)}
+              {(["cash", "instapay", "card", "transfer", "wallet"] as const).map((m) => <option key={m} value={m}>{t(METHOD_LABEL[m])}</option>)}
             </select>
           </Field>
         </div>
@@ -159,7 +159,7 @@ export function PaymentDialog({ open, onClose, studentId, enrollmentId }: { open
   );
 }
 
-export const METHOD_LABEL: Record<PaymentMethod, string> = { cash: "Cash", card: "Card", transfer: "Bank transfer", wallet: "Mobile wallet" };
+export const METHOD_LABEL: Record<PaymentMethod, string> = { cash: "Cash", card: "Card", transfer: "Bank transfer", wallet: "Mobile wallet", instapay: "InstaPay" };
 
 // ---------- Enrollment ----------
 

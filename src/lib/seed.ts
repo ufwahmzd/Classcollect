@@ -4,7 +4,7 @@
 
 import type {
   AttendanceMark, ClassSlot, Course, Db, Enrollment, Expense, Group, Installment,
-  Instructor, Payment, PaymentMethod, Session, Staff, Student,
+  Instructor, Payment, PaymentMethod, PaymentRequest, Session, Staff, Student,
 } from "./types";
 import { addDays, addMonths, classDates, today } from "./dates";
 import { round2 } from "./logic";
@@ -208,6 +208,24 @@ export function seedDb(): Db {
     { id: "stf_rana", name: "Rana Adly", email: "rana@example.com", role: "receptionist", status: "invited" },
   ];
 
+  // One InstaPay payment waiting for staff to check (not Dina's, so the demo
+  // student can try paying herself).
+  const paymentRequests: PaymentRequest[] = [];
+  for (const e of enrollments) {
+    if (e.studentId === "stu_dina" || e.status !== "active") continue;
+    const paid = payments.filter((p) => p.enrollmentId === e.id).reduce((s, p) => s + p.amount, 0);
+    const remaining = e.agreedPrice - paid;
+    if (remaining < 500) continue;
+    const amount = Math.min(remaining, Math.round(remaining / 2 / 50) * 50 || remaining);
+    paymentRequests.push({
+      id: "prq_demo1", studentId: e.studentId, enrollmentId: e.id, amount,
+      reference: "IPN" + String(Math.floor(rand() * 1e9)).padStart(9, "0"),
+      senderName: students.find((s) => s.id === e.studentId)!.name,
+      paidAt: T, createdAt: new Date().toISOString(), status: "pending",
+    });
+    break;
+  }
+
   return {
     version: DB_VERSION,
     center: {
@@ -218,6 +236,7 @@ export function seedDb(): Db {
       defaultLang: "en",
       receiptFooter: "Thank you for learning with us! Fees are non-refundable after the 2nd session.",
       nextReceiptNo: payments.length + 1,
+      instapay: { enabled: true, address: "nilebridge.demo@instapay", accountName: "Nile Bridge Training (demo)", phone: "", link: "" },
     },
     staff,
     instructors,
@@ -229,6 +248,7 @@ export function seedDb(): Db {
     payments,
     sessions,
     expenses,
+    paymentRequests,
   };
 }
 
@@ -238,6 +258,6 @@ export function emptyDb(): Db {
     version: DB_VERSION,
     center: { name: "", address: "", phone: "", plan: "free", defaultLang: "en", receiptFooter: "", nextReceiptNo: 1 },
     staff: [], instructors: [], courses: [], groups: [], students: [],
-    enrollments: [], installments: [], payments: [], sessions: [], expenses: [],
+    enrollments: [], installments: [], payments: [], sessions: [], expenses: [], paymentRequests: [],
   };
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Wallet, CheckCircle2, CalendarClock, CalendarCheck, User, MapPin, CalendarDays, LogOut, Download } from "lucide-react";
+import { Wallet, Smartphone, CheckCircle2, CalendarClock, CalendarCheck, User, MapPin, CalendarDays, LogOut, Download } from "lucide-react";
 import { signOut, useDb, useUser } from "../../lib/store";
 import { useI18n } from "../../lib/i18n";
 import { attendanceFor, installmentsForEnrollment, studentEnrollments, studentTotals } from "../../lib/logic";
@@ -9,6 +9,7 @@ import { ScheduleChips, InstallmentBadge, ActiveBadge } from "../../components/b
 import { LangButton, ThemeButton } from "../../components/Layout";
 import { InstallButton } from "../../components/Install";
 import { METHOD_LABEL } from "../../components/dialogs";
+import { MyInstaPayPayments, PayWithInstaPay, payableEnrollments } from "../../components/InstaPay";
 
 type Tab = "courses" | "payments" | "installments" | "attendance";
 
@@ -18,6 +19,7 @@ export default function Portal() {
   const user = useUser();
   const { t, money, date, num, setLang } = useI18n();
   const [tab, setTab] = useState<Tab>("courses");
+  const [paying, setPaying] = useState(false);
 
   // First visit opens in the center's default language.
   useEffect(() => {
@@ -35,6 +37,10 @@ export default function Portal() {
   const insts = enrolls.flatMap((e) => installmentsForEnrollment(db, e.enrollment.id).map((i) => ({ ...i, info: e }))).sort((a, b) => a.installment.dueDate.localeCompare(b.installment.dueDate));
   const next = insts.find((i) => i.remaining > 0);
   const overdue = insts.some((i) => i.status === "overdue");
+  const instapayOn = !!db.center.instapay?.enabled && !!db.center.instapay.address;
+  const canPay = instapayOn && payableEnrollments(db, s.id).length > 0;
+  const myRequests = db.paymentRequests.filter((r) => r.studentId === s.id);
+  const waiting = myRequests.filter((r) => r.status === "pending").length;
   const sessions = db.sessions.filter((x) => x.marks[s.id]).sort((a, b) => b.date.localeCompare(a.date));
 
   return (
@@ -68,10 +74,24 @@ export default function Portal() {
           <StatCard label={t("Attendance")} value={att.rate == null ? "—" : `${num(att.rate, 1)}%`} icon={<CalendarCheck size={20} />} tone="sky" hint={t("Present or late, across all classes")} />
         </div>
 
+        {(canPay || waiting > 0) && (
+          <div className="mt-6 flex flex-wrap items-center gap-3 rounded-xl border border-[#5b2d90]/20 bg-[#5b2d90]/5 p-4 dark:border-[#a77bd9]/30 dark:bg-[#5b2d90]/15">
+            <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-[#5b2d90] text-white"><Smartphone size={20} /></div>
+            <div className="min-w-0 flex-1">
+              <div className="font-semibold">{t("Pay your fees with InstaPay")}</div>
+              <div className="text-sm text-slate-600 dark:text-slate-300">
+                {waiting > 0 ? t("{n} payment(s) waiting for the center to confirm.", { n: waiting }) : t("Send the money from your bank app, then tell us the reference. Your receipt appears once the center confirms.")}
+              </div>
+            </div>
+            {canPay && <button className="btn bg-[#5b2d90] text-white hover:bg-[#4a2376]" onClick={() => setPaying(true)}>{t("Pay with InstaPay")}</button>}
+          </div>
+        )}
+        {paying && <PayWithInstaPay studentId={s.id} onClose={() => { setPaying(false); setTab("payments"); }} />}
+
         <div className="card mt-6">
           <Tabs value={tab} onChange={setTab} tabs={[
             { key: "courses", label: t("My courses"), count: enrolls.length },
-            { key: "payments", label: t("Payments"), count: payments.length },
+            { key: "payments", label: t("Payments"), count: payments.length + waiting },
             { key: "installments", label: t("Installments"), count: insts.length },
             { key: "attendance", label: t("Attendance"), count: sessions.length },
           ]} />
@@ -110,6 +130,7 @@ export default function Portal() {
             </div>
           )}
 
+          {tab === "payments" && <MyInstaPayPayments studentId={s.id} />}
           {tab === "payments" && (
             <div className="table-wrap">
               <table className="table">
@@ -178,7 +199,7 @@ export default function Portal() {
             </div>
           )}
         </div>
-        <p className="mt-6 text-center text-sm text-slate-500">{t("This portal is read-only. For changes or questions, contact your training center.")}</p>
+        <p className="mt-6 text-center text-sm text-slate-500">{t("For changes to your details or questions, contact your training center.")}</p>
       </main>
     </div>
   );

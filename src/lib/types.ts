@@ -13,6 +13,20 @@ export interface Center {
   defaultLang: Lang;
   receiptFooter: string;
   nextReceiptNo: number;
+  /** How students pay online. Missing or disabled = no "Pay with InstaPay". */
+  instapay?: InstaPaySettings;
+}
+
+export interface InstaPaySettings {
+  enabled: boolean;
+  /** InstaPay payment address (IPA), e.g. nilebridge@instapay. */
+  address: string;
+  /** Name the student sees when sending, so they can check it's the center. */
+  accountName: string;
+  /** Mobile number linked to InstaPay (optional). */
+  phone: string;
+  /** Optional InstaPay payment link (https://ipn.eg/...). */
+  link: string;
 }
 
 export interface Staff {
@@ -93,7 +107,7 @@ export interface Installment {
   amount: number;
 }
 
-export type PaymentMethod = "cash" | "card" | "transfer" | "wallet";
+export type PaymentMethod = "cash" | "card" | "transfer" | "wallet" | "instapay";
 
 export interface Payment {
   id: string;
@@ -112,6 +126,28 @@ export interface Session {
   groupId: string;
   date: string;
   marks: Record<string, AttendanceMark>; // studentId -> mark
+}
+
+/**
+ * A student's report that they paid by InstaPay. Staff check the transfer
+ * arrived, then approve it (which records a real payment) or reject it.
+ */
+export interface PaymentRequest {
+  id: string;
+  studentId: string;
+  enrollmentId: string;
+  amount: number;
+  /** InstaPay transaction reference from the student's receipt. */
+  reference: string;
+  senderName: string;
+  paidAt: string; // YYYY-MM-DD
+  createdAt: string; // ISO time
+  status: "pending" | "approved" | "rejected";
+  reviewedAt?: string;
+  /** The payment created on approval. */
+  paymentId?: string;
+  /** Why it was rejected, shown to the student. */
+  note?: string;
 }
 
 export interface Expense {
@@ -135,6 +171,7 @@ export interface Db {
   payments: Payment[];
   sessions: Session[];
   expenses: Expense[];
+  paymentRequests: PaymentRequest[];
 }
 
 export type User =

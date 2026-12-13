@@ -139,3 +139,13 @@ export const PLANS = {
 export function newId(prefix: string): string {
   return prefix + "_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 }
+
+/** InstaPay amounts reported for an enrollment and still waiting for staff. */
+export function pendingInstaPay(db: Db, enrollmentId: string): number {
+  return round2(db.paymentRequests.filter((r) => r.enrollmentId === enrollmentId && r.status === "pending").reduce((s, r) => s + r.amount, 0));
+}
+
+/** Normalise an InstaPay transaction reference the way the server does. */
+export function cleanReference(ref: string): string {
+  return ref.replace(/\s/g, "").toUpperCase();
+}

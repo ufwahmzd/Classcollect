@@ -11,6 +11,7 @@ import { DB_VERSION, emptyDb, seedDb } from "./seed";
 import { hashPassword } from "./hash";
 import * as cloud from "./cloud";
 import { canWrite, roleOf } from "./roles";
+import { cleanReference, newId, paidForEnrollment, pendingInstaPay, round2 } from "./logic";
 
 export type Mode = "demo" | "cloud";
 
@@ -65,6 +66,11 @@ function loadDemo(): Db {
 
 /** Bring data saved by an older version of the demo up to date. */
 function migrate(d: Db): Db {
+  // InstaPay arrived after the first demo version.
+  if (!d.paymentRequests) {
+    d.paymentRequests = [];
+    d.center.instapay ??= { enabled: true, address: "nilebridge.demo@instapay", accountName: "Nile Bridge Training (demo)", phone: "", link: "" };
+  }
   for (const s of d.students) {
     if (s.id === "stu_dina" && !s.portalPassword) s.portalPassword = hashPassword("Demo@Student2026");
     if (s.portal === "active" && !s.portalPassword) s.portal = "invited";
@@ -169,8 +175,12 @@ export function resetDemo() {
 
 let chain: Promise<void> = Promise.resolve();
 
+/** Counts local edits, so a background refresh never overwrites one. */
+let edits = 0;
+
 function queueSave(changes: cloud.Changes) {
   if (cloud.isEmpty(changes)) return;
+  edits++;
   set({ saving: state.saving + 1, syncError: null });
   chain = chain
     .then(() => cloud.save(changes))
@@ -183,7 +193,8 @@ function queueSave(changes: cloud.Changes) {
 }
 
 /** Re-read the signed-in user's center from Supabase. */
-async function reload(): Promise<boolean> {
+async function reload(background = false): Promise<boolean> {
+  const startedAt = edits;
   const access = await cloud.claim();
   if (!access) {
     await endCloudSession(null);
@@ -192,6 +203,7 @@ async function reload(): Promise<boolean> {
   const db = await cloud.loadDb(access);
   // Ignore the result if the user signed out meanwhile.
   if (state.mode !== "cloud") return false;
+  if (background && (edits !== startedAt || state.saving > 0)) return false;
   set({ db, user: access.user });
   return true;
 }
@@ -204,11 +216,14 @@ async function endCloudSession(message: string | null) {
 // Pick up changes made by colleagues (or by the center, for students) when
 // the tab comes back into view.
 if (typeof document !== "undefined") {
-  document.addEventListener("visibilitychange", () => {
+  const refresh = () => {
     if (document.visibilityState === "visible" && state.mode === "cloud" && state.saving === 0) {
-      reload().catch(() => undefined);
+      reload(true).catch(() => undefined);
     }
-  });
+  };
+  document.addEventListener("visibilitychange", refresh);
+  // New InstaPay payments and colleagues' changes show up without a reload.
+  setInterval(refresh, 60_000);
 }
 
 // ---------------------------------------------------------------- start-up
@@ -361,6 +376,33 @@ export function signOut() {
   }
   localStorage.removeItem(USER_KEY);
   set({ mode: null, db: emptyDb(), user: null });
+}
+
+/**
+ * A student reports an InstaPay transfer. Returns an error key or null.
+ * The server repeats every check; the demo applies them here.
+ */
+export async function submitInstaPay(r: { enrollmentId: string; amount: number; reference: string; senderName: string; paidAt: string }): Promise<string | null> {
+  const ref = cleanReference(r.reference);
+  if (!/^[A-Z0-9-]{4,40}$/.test(ref)) return "Enter the transaction reference from your InstaPay receipt (letters and numbers only).";
+  if (!(r.amount > 0) || Math.round(r.amount * 100) !== r.amount * 100) return "Enter a valid amount.";
+  const u = state.user;
+  if (u?.kind !== "student") return "Something went wrong. Please try again.";
+  if (state.mode === "cloud") {
+    const err = await cloud.submitPayment({ ...r, reference: ref });
+    if (!err) await reload().catch(() => undefined);
+    return err;
+  }
+  const db = state.db;
+  const e = db.enrollments.find((x) => x.id === r.enrollmentId && x.studentId === u.studentId);
+  if (!e) return "Something went wrong. Please try again.";
+  if (db.paymentRequests.some((x) => x.reference === ref && x.status !== "rejected")) return "This transaction reference was already submitted.";
+  if (r.amount > round2(e.agreedPrice - paidForEnrollment(db, e.id) - pendingInstaPay(db, e.id)) + 0.005) return "The amount is more than the remaining balance.";
+  mutate((d) => d.paymentRequests.push({
+    id: newId("prq"), studentId: u.studentId, enrollmentId: e.id, amount: r.amount, reference: ref,
+    senderName: r.senderName.trim().slice(0, 100), paidAt: r.paidAt, createdAt: new Date().toISOString(), status: "pending",
+  }));
+  return null;
 }
 
 export function dismissSyncError() {

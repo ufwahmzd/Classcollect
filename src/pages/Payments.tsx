@@ -10,6 +10,7 @@ import type { PaymentMethod } from "../lib/types";
 import { PageHeader, Tabs, Empty, SearchInput, confirmDialog } from "../components/ui";
 import { ActiveBadge } from "../components/bits";
 import { PaymentDialog, METHOD_LABEL } from "../components/dialogs";
+import { InstaPayReview } from "../components/InstaPay";
 
 export default function Payments() {
   const db = useDb();
@@ -67,6 +68,7 @@ export default function Payments() {
           <button className="btn-secondary" onClick={exportCsv}>{t("Export CSV")}</button>
           <button className="btn-primary" onClick={() => setPay({})}><Plus size={16} />{t("Record payment")}</button>
         </>} />
+      <InstaPayReview />
       <div className="card">
         <Tabs value={tab} onChange={setTab} tabs={[
           { key: "history", label: t("Payment history"), count: history.length },
