@@ -51,6 +51,6 @@ upload copyrighted textbooks, slides or exam papers.
 
 ## License
 
-Released under the [Boost Software License 1.0](LICENSE). You are free to use,
-copy, modify and share this material, including commercially, as long as the
-license notice is kept.
+Released under the [MIT License](LICENSE). You are free to use, copy, modify
+and share this material, including commercially, as long as the copyright and
+license notice are kept.
