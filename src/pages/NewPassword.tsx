@@ -39,7 +39,7 @@ export default function NewPassword() {
             <label className="block">
               <span className="label">{t("New password")}<span className="text-red-500"> *</span></span>
               <input className="input py-2.5" type="password" dir="ltr" autoComplete="new-password" minLength={8} autoFocus value={password} onChange={(e) => { setPassword(e.target.value); setError(null); }} required />
-              <span className="mt-1 block text-xs text-slate-500">{t("At least 8 characters.")}</span>
+              <span className="mt-1 block text-xs text-slate-500">{t("At least 8 characters, with letters and numbers.")}</span>
             </label>
             <label className="block">
               <span className="label">{t("Confirm password")}<span className="text-red-500"> *</span></span>

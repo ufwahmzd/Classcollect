@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { signUpInvited } from "../../lib/store";
 import { useI18n } from "../../lib/i18n";
 import { AuthShell, CheckEmail, FormError } from "../../components/AuthShell";
+import { Captcha, captchaMissing } from "../../components/Captcha";
 
 /**
  * Opened from the invitation link a center sends:
@@ -18,6 +19,8 @@ export default function InvitedSignup({ staff = false }: { staff?: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [captcha, setCaptcha] = useState("");
+  const [attempt, setAttempt] = useState(0);
 
   // Follow the link's email, even if the page was already open.
   const linkEmail = params.get("email");
@@ -29,9 +32,12 @@ export default function InvitedSignup({ staff = false }: { staff?: boolean }) {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (password !== confirm) return setError(t("The passwords don't match."));
+    const missing = captchaMissing(captcha);
+    if (missing) return setError(t(missing));
     setBusy(true);
-    const r = await signUpInvited(email, password);
+    const r = await signUpInvited(email, password, captcha || undefined);
     setBusy(false);
+    setAttempt((n) => n + 1);
     if ("error" in r) setError(t(r.error));
     else if (r.done === "check-email") setSent(true);
   };
@@ -54,12 +60,13 @@ export default function InvitedSignup({ staff = false }: { staff?: boolean }) {
         <label className="block">
           <span className="label">{t("Password")}<span className="text-red-500"> *</span></span>
           <input className="input py-2.5" type="password" dir="ltr" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required />
-          <span className="mt-1 block text-xs text-slate-500">{t("At least 8 characters.")}</span>
+          <span className="mt-1 block text-xs text-slate-500">{t("At least 8 characters, with letters and numbers.")}</span>
         </label>
         <label className="block">
           <span className="label">{t("Confirm password")}<span className="text-red-500"> *</span></span>
           <input className="input py-2.5" type="password" dir="ltr" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
         </label>
+        <Captcha onToken={setCaptcha} resetKey={attempt} />
         {error && <FormError>{error}</FormError>}
         <button className="btn-primary w-full py-2.5" disabled={busy}>{t(busy ? "Creating account…" : "Create account")}</button>
       </form>

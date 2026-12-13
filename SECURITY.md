@@ -1,0 +1,34 @@
+# Security
+
+How ClassCollect handles each item of a common app-security checklist.
+"Server" means the Supabase database and its rules in
+[`supabase/schema.sql`](supabase/schema.sql), which apply no matter what a
+browser sends.
+
+| Checklist item | Status | How |
+| --- | --- | --- |
+| Hide API keys / keep secrets out of the code | ✅ | The repository holds no secret keys. `.env.production` contains only the project URL and the *publishable* key, which every browser needs. The `service_role` / secret keys are never used by the app. GitHub secret scanning with push protection is on. |
+| Use the public database key | ✅ | The app uses Supabase's publishable key; on its own it can't read anything. |
+| Enable row level security | ✅ | On for every table. Staff only see their own center; signed-out visitors see nothing. |
+| Encrypt sensitive data | ✅ | Supabase encrypts the database at rest and all traffic uses HTTPS. Passwords are never stored by the app. |
+| Enforce authorization on the server | ✅ | Staff roles are enforced by the database (`cc_can_write`): owner, admin, accountant and receptionist each have their own limits. The app hides what a role can't use, but the server is what decides. |
+| Lock record access | ✅ | Students have no direct table access. They get only their own data from `cc_portal()`. Removing a staff member or revoking a student ends their access immediately. |
+| Block field tampering | ✅ | The server refuses: making yourself owner, turning portal access on without the student signing up, marking staff active without them signing up, changing receipt numbers, moving the receipt counter back, non-owners changing the plan, and moving records between centers. `student_id` / `group_id` are filled in by the server, not the browser. |
+| Secure session storage | ⚠️ Partly | Supabase Auth keeps the session in the browser's local storage (a static site can't set server cookies). This is protected by the Content Security Policy below, which stops injected scripts; sessions expire after an hour and refresh tokens are rotated. |
+| Hash passwords | ✅ | Supabase Auth stores passwords with bcrypt. Passwords need at least 8 characters with letters and numbers. (The offline demo uses a simple hash for its fictional accounts only.) |
+| Rate-limit login | ✅ | Supabase limits sign-ins to 60 per 5 minutes per IP address, and limits emails and verifications. |
+| Bot protection | ⏳ Ready to switch on | Cloudflare Turnstile is built in for sign-in, sign-up and password reset. It needs a free Cloudflare Turnstile site: put the site key in `VITE_TURNSTILE_SITE_KEY` (`.env.production`) and turn on CAPTCHA protection with the secret key in Supabase → Authentication → Attack Protection. Uninvited sign-ups are already refused. |
+| Parameterize queries | ✅ | All database access goes through Supabase's API and SQL functions with parameters; no SQL is built from text. |
+| Validate all input | ✅ | The server validates every record before saving it (`cc_records_check`): required fields, lengths, emails, dates, positive amounts, allowed values, related records existing, record size, and no payment above the remaining balance. |
+| Escape user content | ✅ | React escapes all text on screen; the app never inserts raw HTML. CSV exports neutralise text that spreadsheet apps would run as a formula. |
+| Restrict file uploads | ✅ N/A | The app has no file uploads. |
+| Trim API responses | ✅ | Students receive a trimmed copy: no staff notes, no payment notes, no instructor contact details or commissions, and no other students' attendance. |
+| Security headers | ⚠️ Partly | A Content Security Policy (only the app's own scripts; connections only to its Supabase project) and a referrer policy are set in the page. GitHub Pages can't send custom headers, so `X-Frame-Options` / `frame-ancestors` and HSTS need a host that allows headers (for example Cloudflare Pages or Netlify). |
+| Force HTTPS | ✅ | GitHub Pages serves the site over HTTPS and redirects plain HTTP; the CSP also upgrades any insecure request. |
+| Scan dependencies | ✅ | `npm audit` runs on every deploy and blocks it on high-severity issues; Dependabot opens weekly update pull requests. |
+
+## Reporting a problem
+
+Please open a GitHub issue without details of the weakness and ask for a
+private contact, or use GitHub's private vulnerability reporting if it is
+enabled for this repository.

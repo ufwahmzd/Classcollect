@@ -3,6 +3,7 @@ import { signUpCenter } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import { AuthShell, CheckEmail, FormError } from "../components/AuthShell";
 import { BackToSignIn } from "./portal/Signup";
+import { Captcha, captchaMissing } from "../components/Captcha";
 
 /** A training center owner creates their account and their center. */
 export default function CreateCenter() {
@@ -11,6 +12,8 @@ export default function CreateCenter() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [captcha, setCaptcha] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const field = (k: keyof typeof f) => ({ value: f[k], onChange: (e: React.ChangeEvent<HTMLInputElement>) => { setF({ ...f, [k]: e.target.value }); setError(null); } });
 
   const submit = async (e: React.FormEvent) => {
@@ -18,9 +21,12 @@ export default function CreateCenter() {
     if (!f.centerName.trim()) return setError(t("Enter your center's name."));
     if (!f.name.trim()) return setError(t("Name is required."));
     if (f.password !== f.confirm) return setError(t("The passwords don't match."));
+    const missing = captchaMissing(captcha);
+    if (missing) return setError(t(missing));
     setBusy(true);
-    const r = await signUpCenter({ ...f, lang });
+    const r = await signUpCenter({ ...f, lang }, captcha || undefined);
     setBusy(false);
+    setAttempt((n) => n + 1);
     if ("error" in r) setError(t(r.error));
     else if (r.done === "check-email") setSent(true);
   };
@@ -54,7 +60,8 @@ export default function CreateCenter() {
             <input className="input py-2.5" type="password" dir="ltr" autoComplete="new-password" required {...field("confirm")} />
           </label>
         </div>
-        <span className="-mt-3 block text-xs text-slate-500">{t("At least 8 characters.")}</span>
+        <span className="-mt-3 block text-xs text-slate-500">{t("At least 8 characters, with letters and numbers.")}</span>
+        <Captcha onToken={setCaptcha} resetKey={attempt} />
         {error && <FormError>{error}</FormError>}
         <button className="btn-primary w-full py-2.5" disabled={busy}>{t(busy ? "Creating account…" : "Create account")}</button>
       </form>

@@ -4,6 +4,7 @@ import { Check, Plus, Trash2, RotateCcw, Copy } from "lucide-react";
 import { mutate, resetDemo, useAppState, useDb } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import { newId, PLANS } from "../lib/logic";
+import { roleOf } from "../lib/roles";
 import type { Lang, PlanId, Role } from "../lib/types";
 import { PageHeader, Tabs, Field, Badge, Modal, confirmDialog } from "../components/ui";
 
@@ -83,9 +84,12 @@ function staffJoinLink(email: string) {
 
 function StaffSettings() {
   const db = useDb();
-  const { mode } = useAppState();
+  const { mode, user } = useAppState();
   const { t } = useI18n();
   const [copied, setCopied] = useState<string | null>(null);
+  const myRole = roleOf(db, user);
+  // Only owners manage owners (the database enforces this too).
+  const locked = (r: Role) => (r === "owner" && (owners <= 1 || myRole !== "owner"));
   const [invite, setInvite] = useState(false);
   const owners = db.staff.filter((s) => s.role === "owner").length;
   return (
@@ -100,9 +104,9 @@ function StaffSettings() {
                 <td className="font-medium">{s.name}</td>
                 <td dir="ltr" style={{ textAlign: "start" }}>{s.email}</td>
                 <td>
-                  <select className="input w-40 py-1.5" value={s.role} disabled={s.role === "owner" && owners <= 1}
+                  <select className="input w-40 py-1.5" value={s.role} disabled={locked(s.role)}
                     onChange={(e) => mutate((d) => { d.staff.find((x) => x.id === s.id)!.role = e.target.value as Role; })}>
-                    {ROLES.map((r) => <option key={r} value={r}>{t(r.charAt(0).toUpperCase() + r.slice(1))}</option>)}
+                    {ROLES.filter((r) => r !== "owner" || myRole === "owner" || s.role === "owner").map((r) => <option key={r} value={r}>{t(r.charAt(0).toUpperCase() + r.slice(1))}</option>)}
                   </select>
                 </td>
                 <td>
@@ -116,7 +120,7 @@ function StaffSettings() {
                   </div>
                 </td>
                 <td className="text-end">
-                  {!(s.role === "owner" && owners <= 1) && (
+                  {!locked(s.role) && (
                     <button className="icon-btn hover:text-red-600" aria-label={t("Remove")} title={t("Remove")}
                       onClick={() => confirmDialog(t("Remove {name} from your staff?", { name: s.name })) && mutate((d) => { d.staff = d.staff.filter((x) => x.id !== s.id); })}><Trash2 size={16} /></button>
                   )}
@@ -142,7 +146,7 @@ function StaffSettings() {
 function InviteStaff({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();
   const db = useDb();
-  const { mode } = useAppState();
+  const { mode, user } = useAppState();
   const [f, setF] = useState({ name: "", email: "", role: "receptionist" as Role });
   const [err, setErr] = useState("");
   const save = () => {
@@ -160,7 +164,7 @@ function InviteStaff({ onClose }: { onClose: () => void }) {
         <Field label={t("Email")} required><input className="input" dir="ltr" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
         <Field label={t("Role")} hint={t(ROLE_HELP[f.role])}>
           <select className="input" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>
-            {ROLES.map((r) => <option key={r} value={r}>{t(r.charAt(0).toUpperCase() + r.slice(1))}</option>)}
+            {ROLES.filter((r) => r !== "owner" || roleOf(db, user) === "owner").map((r) => <option key={r} value={r}>{t(r.charAt(0).toUpperCase() + r.slice(1))}</option>)}
           </select>
         </Field>
         {err && <p className="text-sm text-red-600">{err}</p>}
@@ -174,6 +178,8 @@ function InviteStaff({ onClose }: { onClose: () => void }) {
 
 function Subscription() {
   const db = useDb();
+  const { user } = useAppState();
+  const isOwner = roleOf(db, user) === "owner";
   const { t, money, num } = useI18n();
   const active = db.students.filter((s) => s.status === "active").length;
   const plans: { id: PlanId; name: string; features: string[] }[] = [
@@ -203,7 +209,7 @@ function Subscription() {
               <ul className="mt-4 space-y-2 text-sm">
                 {p.features.map((f) => <li key={f} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-emerald-600" />{t(f)}</li>)}
               </ul>
-              <button className={`${current ? "btn-secondary" : "btn-primary"} mt-5 w-full`} disabled={current || tooSmall}
+              <button className={`${current ? "btn-secondary" : "btn-primary"} mt-5 w-full`} disabled={current || tooSmall || !isOwner}
                 title={tooSmall ? t("You have more active students than this plan allows.") : undefined}
                 onClick={() => mutate((d) => { d.center.plan = p.id; })}>
                 {current ? t("Current plan") : t("Switch to {plan}", { plan: t(p.name) })}

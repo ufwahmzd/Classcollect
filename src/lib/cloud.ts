@@ -90,6 +90,13 @@ const AUTH_ERRORS: [RegExp, string][] = [
   [/same.*password|different from the old/i, "Choose a password different from your old one."],
   [/failed to fetch|network|load failed/i, "Can't reach the server. Check your internet connection and try again."],
   [/duplicate key.*receipt/i, "Another user recorded a payment at the same moment. Your screen has been refreshed; please try again."],
+  [/should contain at least one character/i, "Use both letters and numbers in your password."],
+  [/captcha/i, "Please complete the security check and try again."],
+  [/more than the remaining balance/i, "The amount is more than the remaining balance."],
+  [/only an owner can change the plan/i, "Only an owner can change the plan."],
+  [/at least one owner/i, "A center needs at least one owner."],
+  [/CC_FORBIDDEN|row-level security|permission denied/i, "Your role doesn't allow this change. Your screen has been refreshed."],
+  [/CC_INVALID/i, "The server refused this change because some details aren't valid. Your screen has been refreshed."],
 ];
 
 export function describeError(e: unknown): string {
@@ -98,15 +105,15 @@ export function describeError(e: unknown): string {
   return "Something went wrong. Please try again.";
 }
 
-export async function signIn(email: string, password: string): Promise<string | null> {
-  const { error } = await client().auth.signInWithPassword({ email, password });
+export async function signIn(email: string, password: string, captchaToken?: string): Promise<string | null> {
+  const { error } = await client().auth.signInWithPassword({ email, password, options: { captchaToken } });
   return error ? describeError(error) : null;
 }
 
 export type SignUpOutcome = { error: string } | { done: "signed-in" | "check-email" };
 
-export async function signUp(email: string, password: string, data: Record<string, string>): Promise<SignUpOutcome> {
-  const { data: res, error } = await client().auth.signUp({ email, password, options: { data, emailRedirectTo: appUrl() } });
+export async function signUp(email: string, password: string, data: Record<string, string>, captchaToken?: string): Promise<SignUpOutcome> {
+  const { data: res, error } = await client().auth.signUp({ email, password, options: { data, emailRedirectTo: appUrl(), captchaToken } });
   if (error) return { error: describeError(error) };
   // With email confirmation on, Supabase hides whether the email was taken:
   // a taken email comes back as a user without identities.
@@ -114,8 +121,8 @@ export async function signUp(email: string, password: string, data: Record<strin
   return { done: res.session ? "signed-in" : "check-email" };
 }
 
-export async function requestPasswordReset(email: string): Promise<string | null> {
-  const { error } = await client().auth.resetPasswordForEmail(email, { redirectTo: appUrl() });
+export async function requestPasswordReset(email: string, captchaToken?: string): Promise<string | null> {
+  const { error } = await client().auth.resetPasswordForEmail(email, { redirectTo: appUrl(), captchaToken });
   return error ? describeError(error) : null;
 }
 
@@ -153,6 +160,22 @@ let centerId = "";
 export async function loadDb(access: Access): Promise<Db> {
   const c = client();
   const db = emptyDb();
+
+  if (access.user.kind === "student") {
+    // Students can't read the tables; the server sends a trimmed copy of
+    // their own data (see cc_portal in supabase/schema.sql).
+    const { data, error } = await c.rpc("cc_portal");
+    if (error) throw error;
+    if (!data) throw new Error("no portal data");
+    const p = data as Partial<Record<Collection, Row[]>> & { center: Partial<Center> };
+    db.center = { ...db.center, ...p.center };
+    for (const col of COLLECTIONS) if (p[col]) (db[col] as Row[]) = p[col]!;
+    db.instructors = db.instructors.map((i) => ({
+      id: i.id, name: i.name, phone: "", email: "", commissionType: "fixed", commissionValue: 0, paidOut: 0,
+    }));
+    return db;
+  }
+
   const center = await c.from("centers").select("data").eq("id", access.centerId).single();
   if (center.error) throw center.error;
   db.center = { ...db.center, ...(center.data.data as Center) };
@@ -166,15 +189,6 @@ export async function loadDb(access: Access): Promise<Db> {
       (db[r.collection] as Row[]).push({ ...r.data, id: r.id });
     }
     if (data.length < PAGE) break;
-  }
-
-  if (access.user.kind === "student") {
-    // Students only get instructor names, not the full records.
-    const { data, error } = await c.rpc("cc_portal_instructors");
-    if (error) throw error;
-    db.instructors = (data as { id: string; name: string }[]).map((i) => ({
-      id: i.id, name: i.name, phone: "", email: "", commissionType: "fixed", commissionValue: 0, paidOut: 0,
-    }));
   }
   return db;
 }
