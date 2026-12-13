@@ -1,0 +1,196 @@
+import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { Check, Plus, Trash2, RotateCcw } from "lucide-react";
+import { mutate, resetDemo, useDb } from "../lib/store";
+import { useI18n } from "../lib/i18n";
+import { newId, PLANS } from "../lib/logic";
+import type { Lang, PlanId, Role } from "../lib/types";
+import { PageHeader, Tabs, Field, Badge, Modal, confirmDialog } from "../components/ui";
+
+type Tab = "center" | "staff" | "subscription";
+const ROLES: Role[] = ["owner", "admin", "accountant", "receptionist"];
+const ROLE_HELP: Record<Role, string> = {
+  owner: "Full access, including billing and staff",
+  admin: "Everything except billing",
+  accountant: "Payments, installments, expenses and reports",
+  receptionist: "Students, enrollments, attendance and recording payments",
+};
+
+export default function SettingsPage() {
+  const { t } = useI18n();
+  const [params, setParams] = useSearchParams();
+  const tab = (params.get("tab") as Tab) || "center";
+  return (
+    <>
+      <PageHeader title={t("Settings")} subtitle={t("Center details, staff and subscription")} />
+      <div className="card">
+        <Tabs value={tab} onChange={(k) => setParams({ tab: k })} tabs={[
+          { key: "center", label: t("Center") }, { key: "staff", label: t("Staff & roles") }, { key: "subscription", label: t("Subscription") },
+        ]} />
+        <div className="p-5">
+          {tab === "center" && <CenterSettings />}
+          {tab === "staff" && <StaffSettings />}
+          {tab === "subscription" && <Subscription />}
+        </div>
+      </div>
+    </>
+  );
+}
+
+function CenterSettings() {
+  const db = useDb();
+  const { t } = useI18n();
+  const [f, setF] = useState({ ...db.center });
+  const [saved, setSaved] = useState(false);
+  const save = () => {
+    mutate((d) => { d.center = { ...d.center, name: f.name.trim() || d.center.name, address: f.address, phone: f.phone, defaultLang: f.defaultLang, receiptFooter: f.receiptFooter }; });
+    setSaved(true);
+  };
+  return (
+    <div className="max-w-2xl space-y-4">
+      <Field label={t("Center name")} required><input className="input" value={f.name} onChange={(e) => { setF({ ...f, name: e.target.value }); setSaved(false); }} /></Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={t("Address")}><input className="input" value={f.address} onChange={(e) => { setF({ ...f, address: e.target.value }); setSaved(false); }} /></Field>
+        <Field label={t("Phone")}><input className="input" dir="ltr" value={f.phone} onChange={(e) => { setF({ ...f, phone: e.target.value }); setSaved(false); }} /></Field>
+      </div>
+      <Field label={t("Default language for the student portal")}>
+        <select className="input" value={f.defaultLang} onChange={(e) => { setF({ ...f, defaultLang: e.target.value as Lang }); setSaved(false); }}>
+          <option value="en">English</option>
+          <option value="ar">العربية</option>
+        </select>
+      </Field>
+      <Field label={t("Receipt footer")} hint={t("Printed at the bottom of every receipt.")}>
+        <textarea className="input" rows={2} value={f.receiptFooter} onChange={(e) => { setF({ ...f, receiptFooter: e.target.value }); setSaved(false); }} />
+      </Field>
+      <div className="flex items-center gap-3">
+        <button className="btn-primary" onClick={save}>{t("Save changes")}</button>
+        {saved && <span className="flex items-center gap-1 text-sm text-emerald-600"><Check size={16} />{t("Saved")}</span>}
+      </div>
+      <div className="mt-8 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-500/30 dark:bg-amber-500/10">
+        <div className="font-medium">{t("Demo data")}</div>
+        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{t("This demo saves everything in your browser only. Reset to start again with the original sample data.")}</p>
+        <button className="btn-secondary mt-3" onClick={() => confirmDialog(t("Reset all demo data? Your changes will be lost.")) && resetDemo()}><RotateCcw size={16} />{t("Reset demo data")}</button>
+      </div>
+    </div>
+  );
+}
+
+function StaffSettings() {
+  const db = useDb();
+  const { t } = useI18n();
+  const [invite, setInvite] = useState(false);
+  const owners = db.staff.filter((s) => s.role === "owner").length;
+  return (
+    <>
+      <div className="mb-4 flex justify-end"><button className="btn-primary" onClick={() => setInvite(true)}><Plus size={16} />{t("Invite staff")}</button></div>
+      <div className="table-wrap rounded-lg border border-slate-100 dark:border-slate-800">
+        <table className="table">
+          <thead><tr><th>{t("Name")}</th><th>{t("Email")}</th><th>{t("Role")}</th><th>{t("Status")}</th><th /></tr></thead>
+          <tbody>
+            {db.staff.map((s) => (
+              <tr key={s.id}>
+                <td className="font-medium">{s.name}</td>
+                <td dir="ltr" style={{ textAlign: "start" }}>{s.email}</td>
+                <td>
+                  <select className="input w-40 py-1.5" value={s.role} disabled={s.role === "owner" && owners <= 1}
+                    onChange={(e) => mutate((d) => { d.staff.find((x) => x.id === s.id)!.role = e.target.value as Role; })}>
+                    {ROLES.map((r) => <option key={r} value={r}>{t(r.charAt(0).toUpperCase() + r.slice(1))}</option>)}
+                  </select>
+                </td>
+                <td><Badge tone={s.status === "active" ? "green" : "amber"}>{t(s.status === "active" ? "Active" : "Invited")}</Badge></td>
+                <td className="text-end">
+                  {!(s.role === "owner" && owners <= 1) && (
+                    <button className="icon-btn hover:text-red-600" aria-label={t("Remove")} title={t("Remove")}
+                      onClick={() => confirmDialog(t("Remove {name} from your staff?", { name: s.name })) && mutate((d) => { d.staff = d.staff.filter((x) => x.id !== s.id); })}><Trash2 size={16} /></button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="mt-6 grid gap-3 sm:grid-cols-2">
+        {ROLES.map((r) => (
+          <div key={r} className="rounded-lg border border-slate-100 p-3 text-sm dark:border-slate-800">
+            <div className="font-medium">{t(r.charAt(0).toUpperCase() + r.slice(1))}</div>
+            <div className="text-slate-500">{t(ROLE_HELP[r])}</div>
+          </div>
+        ))}
+      </div>
+      {invite && <InviteStaff onClose={() => setInvite(false)} />}
+    </>
+  );
+}
+
+function InviteStaff({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
+  const [f, setF] = useState({ name: "", email: "", role: "receptionist" as Role });
+  const [err, setErr] = useState("");
+  const save = () => {
+    if (!f.name.trim()) return setErr(t("Name is required."));
+    if (!/^\S+@\S+\.\S+$/.test(f.email)) return setErr(t("Enter a valid email address."));
+    mutate((d) => d.staff.push({ id: newId("stf"), name: f.name.trim(), email: f.email.trim(), role: f.role, status: "invited" }));
+    onClose();
+  };
+  return (
+    <Modal open onClose={onClose} title={t("Invite staff")}
+      footer={<><button className="btn-secondary" onClick={onClose}>{t("Cancel")}</button><button className="btn-primary" onClick={save}>{t("Send invitation")}</button></>}>
+      <div className="space-y-4">
+        <Field label={t("Full name")} required><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        <Field label={t("Email")} required><input className="input" dir="ltr" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+        <Field label={t("Role")} hint={t(ROLE_HELP[f.role])}>
+          <select className="input" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>
+            {ROLES.map((r) => <option key={r} value={r}>{t(r.charAt(0).toUpperCase() + r.slice(1))}</option>)}
+          </select>
+        </Field>
+        {err && <p className="text-sm text-red-600">{err}</p>}
+        <p className="text-xs text-slate-500">{t("In this demo no email is sent; the person is added as invited.")}</p>
+      </div>
+    </Modal>
+  );
+}
+
+function Subscription() {
+  const db = useDb();
+  const { t, money, num } = useI18n();
+  const active = db.students.filter((s) => s.status === "active").length;
+  const plans: { id: PlanId; name: string; features: string[] }[] = [
+    { id: "free", name: "Free", features: ["Up to 25 active students", "1 staff account", "Payments and receipts"] },
+    { id: "starter", name: "Starter", features: ["Up to 150 active students", "5 staff accounts", "Installments and reports", "Student portal"] },
+    { id: "growth", name: "Growth", features: ["Up to 1,000 active students", "Unlimited staff", "Everything in Starter", "Priority support"] },
+  ];
+  return (
+    <>
+      <div className="mb-6 rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span>{t("Active students")}: <b>{num(active)}</b> / {num(PLANS[db.center.plan].maxStudents)}</span>
+          <span className="text-slate-500">{t("Current plan")}: <b className="text-slate-900 dark:text-white">{t(plans.find((p) => p.id === db.center.plan)!.name)}</b></span>
+        </div>
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+          <div className="h-full rounded-full bg-brand-600" style={{ width: `${Math.min(100, (active / PLANS[db.center.plan].maxStudents) * 100)}%` }} />
+        </div>
+      </div>
+      <div className="grid gap-4 md:grid-cols-3">
+        {plans.map((p) => {
+          const current = db.center.plan === p.id;
+          const tooSmall = active > PLANS[p.id].maxStudents;
+          return (
+            <div key={p.id} className={`rounded-xl border p-5 ${current ? "border-brand-600 ring-2 ring-brand-600/20" : "border-slate-200 dark:border-slate-800"}`}>
+              <div className="flex items-center justify-between"><h3 className="text-lg font-semibold">{t(p.name)}</h3>{current && <Badge tone="indigo">{t("Current")}</Badge>}</div>
+              <div className="mt-2"><span className="text-3xl font-bold">{money(PLANS[p.id].price)}</span> <span className="text-slate-500">/ {t("month")}</span></div>
+              <ul className="mt-4 space-y-2 text-sm">
+                {p.features.map((f) => <li key={f} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-emerald-600" />{t(f)}</li>)}
+              </ul>
+              <button className={`${current ? "btn-secondary" : "btn-primary"} mt-5 w-full`} disabled={current || tooSmall}
+                title={tooSmall ? t("You have more active students than this plan allows.") : undefined}
+                onClick={() => mutate((d) => { d.center.plan = p.id; })}>
+                {current ? t("Current plan") : t("Switch to {plan}", { plan: t(p.name) })}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+      <p className="mt-4 text-xs text-slate-500">{t("Demo only: switching plans here doesn't charge anything.")}</p>
+    </>
+  );
+}
