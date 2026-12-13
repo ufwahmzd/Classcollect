@@ -45,9 +45,14 @@ newest version.
   course, each with its own weekly schedule, room, capacity and dates.
 - **Attendance:** pick a group and date, mark each student present, late or
   absent, and review history and attendance % per student.
-- **Payments:** cash, card, bank transfer or mobile wallet, full or partial.
+- **Payments:** cash, InstaPay, card, bank transfer or mobile wallet, full or partial.
   Shows the agreed price, already paid and remaining balance, and blocks
   overpayment. Each payment gets a receipt number that is never reused.
+- **InstaPay from students:** turn it on in Settings → Center with your
+  InstaPay address (and optionally your ipn.eg payment link). Payments that
+  students report appear at the top of Payments, with a count in the menu.
+  Check the transfer reached your account, then **Approve** (records the
+  payment and issues a receipt) or **Reject** with a reason the student sees.
 - **Receipts:** printable receipt with the center's details, in English or
   Arabic; "Print / Save as PDF" uses the browser's print dialog.
 - **Installments:** payments are applied to installments in due-date order, so
@@ -61,9 +66,17 @@ newest version.
   admin, accountant, receptionist), and subscription plans (Free, Starter
   299 EGP, Growth 499 EGP).
 
-**For students:** a read-only portal with their balance, total paid, next
+**For students:** a portal with their balance, total paid, next
 installment, attendance, courses with schedules, payments with receipts, and
-installments.
+installments. When the center accepts InstaPay, **Pay with InstaPay** shows
+the amount and the center's InstaPay address to copy; after sending the money
+in the InstaPay app, the student enters the transaction reference and sees
+it as *waiting*, then *confirmed* with a receipt, or *not accepted* with the
+reason.
+
+> InstaPay has no public API that lets a website confirm transfers
+> automatically, so a person at the center confirms each one. The server
+> stops the same reference being used twice and payments above what's owed.
 
 **Accounts** (once connected to Supabase, see below):
 

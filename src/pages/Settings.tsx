@@ -64,6 +64,7 @@ function CenterSettings() {
       <Field label={t("Receipt footer")} hint={t("Printed at the bottom of every receipt.")}>
         <textarea className="input" rows={2} value={f.receiptFooter} onChange={(e) => { setF({ ...f, receiptFooter: e.target.value }); setSaved(false); }} />
       </Field>
+      <InstaPaySettingsForm />
       <div className="flex items-center gap-3">
         <button className="btn-primary" onClick={save}>{t("Save changes")}</button>
         {saved && <span className="flex items-center gap-1 text-sm text-emerald-600"><Check size={16} />{t("Saved")}</span>}
@@ -73,6 +74,48 @@ function CenterSettings() {
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{t("This demo saves everything in your browser only. Reset to start again with the original sample data.")}</p>
         <button className="btn-secondary mt-3" onClick={() => confirmDialog(t("Reset all demo data? Your changes will be lost.")) && resetDemo()}><RotateCcw size={16} />{t("Reset demo data")}</button>
       </div>}
+    </div>
+  );
+}
+
+const IPN_LINK = /^https:\/\/ipn\.eg\//;
+
+/** Where students send InstaPay payments. Saved on its own button. */
+function InstaPaySettingsForm() {
+  const db = useDb();
+  const { t } = useI18n();
+  const blank = { enabled: false, address: "", accountName: "", phone: "", link: "" };
+  const [f, setF] = useState({ ...blank, ...db.center.instapay });
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const set = (k: Partial<typeof f>) => { setF({ ...f, ...k }); setMsg(null); };
+  const save = () => {
+    const v = { enabled: f.enabled, address: f.address.trim(), accountName: f.accountName.trim(), phone: f.phone.replace(/\s+/g, ""), link: f.link.trim() };
+    if (v.enabled && !v.address) return setMsg({ ok: false, text: t("Enter your InstaPay address to accept payments.") });
+    if (v.link && !IPN_LINK.test(v.link)) return setMsg({ ok: false, text: t("The payment link must start with https://ipn.eg/") });
+    mutate((d) => { d.center.instapay = v; });
+    setMsg({ ok: true, text: t("Saved") });
+  };
+  return (
+    <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+      <label className="flex items-start gap-3">
+        <input type="checkbox" className="mt-1 size-4 accent-brand-600" checked={f.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
+        <span>
+          <span className="font-medium">{t("Accept InstaPay payments from students")}</span>
+          <span className="mt-0.5 block text-sm text-slate-500">{t("Students see your InstaPay details in their portal and report each transfer. You check it reached your account, then approve it to issue the receipt.")}</span>
+        </span>
+      </label>
+      {f.enabled && (
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <Field label={t("InstaPay address")} required hint={t("For example yourcenter@instapay")}><input className="input" dir="ltr" maxLength={100} value={f.address} onChange={(e) => set({ address: e.target.value })} /></Field>
+          <Field label={t("Account holder name")} hint={t("Students check this name before sending.")}><input className="input" dir="auto" maxLength={100} value={f.accountName} onChange={(e) => set({ accountName: e.target.value })} /></Field>
+          <Field label={t("Mobile number (optional)")}><input className="input" dir="ltr" maxLength={20} value={f.phone} onChange={(e) => set({ phone: e.target.value })} /></Field>
+          <Field label={t("InstaPay payment link (optional)")} hint={t("From the InstaPay app: your profile, then Share payment link.")}><input className="input" dir="ltr" maxLength={300} placeholder="https://ipn.eg/S/…" value={f.link} onChange={(e) => set({ link: e.target.value })} /></Field>
+        </div>
+      )}
+      <div className="mt-4 flex items-center gap-3">
+        <button className="btn-secondary" onClick={save}>{t("Save InstaPay settings")}</button>
+        {msg && <span className={`flex items-center gap-1 text-sm ${msg.ok ? "text-emerald-600" : "text-red-600"}`}>{msg.ok && <Check size={16} />}{msg.text}</span>}
+      </div>
     </div>
   );
 }

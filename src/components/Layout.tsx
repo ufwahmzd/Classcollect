@@ -79,6 +79,7 @@ export function Layout() {
   useEffect(() => setOpen(false), [loc.pathname]);
 
   const me = user?.kind === "staff" ? db.staff.find((s) => s.id === user.staffId) : undefined;
+  const pendingIp = db.paymentRequests.filter((r) => r.status === "pending").length;
 
   const sidebar: ReactNode = (
     <div className="flex h-full flex-col bg-slate-900 text-slate-300">
@@ -104,6 +105,7 @@ export function Layout() {
               >
                 <item.icon size={19} strokeWidth={1.75} />
                 {t(item.label)}
+                {item.to === "/payments" && pendingIp > 0 && <span className="ms-auto rounded-full bg-amber-500 px-2 text-xs font-semibold text-white" title={t("InstaPay payments to check")}>{pendingIp}</span>}
               </NavLink>
             ))}
           </div>

@@ -32,7 +32,8 @@ function appUrl() {
 
 // Every collection is a list of records with string ids. Order matters when
 // saving: installments and payments look up their enrollment's student.
-const COLLECTIONS = ["staff", "instructors", "courses", "groups", "students", "enrollments", "installments", "payments", "sessions", "expenses"] as const;
+// paymentRequests comes after payments: approving one needs its payment saved first.
+const COLLECTIONS = ["staff", "instructors", "courses", "groups", "students", "enrollments", "installments", "payments", "sessions", "expenses", "paymentRequests"] as const;
 type Collection = (typeof COLLECTIONS)[number];
 type Row = { id: string };
 
@@ -93,6 +94,12 @@ const AUTH_ERRORS: [RegExp, string][] = [
   [/should contain at least one character/i, "Use both letters and numbers in your password."],
   [/captcha/i, "Please complete the security check and try again."],
   [/more than the remaining balance/i, "The amount is more than the remaining balance."],
+  [/reference already used|records_instapay_ref_idx/i, "This transaction reference was already submitted."],
+  [/too many payments waiting/i, "You already have 5 payments waiting for confirmation. Please wait for the center to check them."],
+  [/InstaPay is not available/i, "Your center doesn't accept InstaPay payments right now."],
+  [/CC_INVALID: reference/i, "Enter the transaction reference from your InstaPay receipt (letters and numbers only)."],
+  [/CC_INVALID: date/i, "Enter the date you sent the money (within the last 60 days)."],
+  [/already reviewed/i, "This payment was already reviewed. Your screen has been refreshed."],
   [/only an owner can change the plan/i, "Only an owner can change the plan."],
   [/at least one owner/i, "A center needs at least one owner."],
   [/CC_FORBIDDEN|row-level security|permission denied/i, "Your role doesn't allow this change. Your screen has been refreshed."],
@@ -167,8 +174,8 @@ export async function loadDb(access: Access): Promise<Db> {
     const { data, error } = await c.rpc("cc_portal");
     if (error) throw error;
     if (!data) throw new Error("no portal data");
-    const p = data as Partial<Record<Collection, Row[]>> & { center: Partial<Center> };
-    db.center = { ...db.center, ...p.center };
+    const p = data as Partial<Record<Collection, Row[]>> & { center: Partial<Center>; instapay: Center["instapay"] | null };
+    db.center = { ...db.center, ...p.center, instapay: p.instapay ?? undefined };
     for (const col of COLLECTIONS) if (p[col]) (db[col] as Row[]) = p[col]!;
     db.instructors = db.instructors.map((i) => ({
       id: i.id, name: i.name, phone: "", email: "", commissionType: "fixed", commissionValue: 0, paidOut: 0,
@@ -191,6 +198,14 @@ export async function loadDb(access: Access): Promise<Db> {
     if (data.length < PAGE) break;
   }
   return db;
+}
+
+/** A student reports an InstaPay transfer (checked by cc_submit_payment). */
+export async function submitPayment(r: { enrollmentId: string; amount: number; reference: string; senderName: string; paidAt: string }): Promise<string | null> {
+  const { error } = await client().rpc("cc_submit_payment", {
+    p_enrollment: r.enrollmentId, p_amount: r.amount, p_reference: r.reference, p_sender: r.senderName, p_paid_at: r.paidAt,
+  });
+  return error ? describeError(error) : null;
 }
 
 // ---------------------------------------------------------------- saving
