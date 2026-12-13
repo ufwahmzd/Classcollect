@@ -8,6 +8,7 @@ import type {
 } from "./types";
 import { addDays, addMonths, classDates, today } from "./dates";
 import { round2 } from "./logic";
+import { hashPassword } from "./hash";
 
 export const DB_VERSION = 1;
 
@@ -68,7 +69,7 @@ export function seedDb(): Db {
   const students: Student[] = [];
   const used = new Set<string>();
   // The student-portal demo account.
-  students.push({ id: "stu_dina", name: "Dina Zaki", phone: "01010190056", email: "student@classcollect.app", status: "active", registeredAt: addDays(T, -46), notes: "", portal: "active" });
+  students.push({ id: "stu_dina", name: "Dina Zaki", phone: "01010190056", email: "student@classcollect.app", status: "active", registeredAt: addDays(T, -46), notes: "", portal: "active", portalPassword: hashPassword("Demo@Student2026") });
   used.add("Dina Zaki");
   while (students.length < 38) {
     const name = `${pick(first)} ${pick(last)}`;
@@ -84,7 +85,7 @@ export function seedDb(): Db {
       status: rand() < 0.92 ? "active" : "inactive",
       registeredAt: T, // set from first enrollment below
       notes: "",
-      portal: email && rand() < 0.25 ? (rand() < 0.5 ? "active" : "invited") : "none",
+      portal: email && rand() < 0.15 ? "invited" : "none",
     });
   }
 

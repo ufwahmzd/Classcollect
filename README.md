@@ -49,15 +49,30 @@ The sign-in page also has one-click buttons for both.
 installment, attendance, courses with schedules, payments with receipts, and
 installments.
 
+How a student gets in:
+
+1. On the student's profile, staff click **Invite to portal** and confirm the
+   student's email.
+2. The profile shows the sign-up link, with buttons to copy an invitation
+   message or send it on WhatsApp.
+3. The student opens the link, which fills in their email, and creates a password.
+   Emails that weren't invited are refused.
+4. From then on the student signs in on the normal sign-in page. **Revoke
+   access** on their profile signs them out and blocks them straight away.
+
 **Everywhere:** full Arabic right-to-left layout, dark mode, and a layout
 that works on phones.
 
 ## How the demo stores data
 
-This version has no server. The demo center ("Nile Bridge Training Academy")
+This version has no server, so a student invitation link only works in the
+same browser that created it. The demo center ("Nile Bridge Training Academy")
 and all its students, payments and amounts are **fictional**, generated in the
 browser and saved in that browser's local storage. Changes you make stay on
 your device only. **Settings → Center → Reset demo data** starts over.
+
+Portal passwords are hashed before they are stored, but the hash is for the
+demo only; real student accounts need a proper backend such as Supabase Auth.
 
 All data access goes through `src/lib/store.ts`, so a real database (for
 example Supabase with Postgres and row-level security) can replace it without
