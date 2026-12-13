@@ -231,3 +231,13 @@ export function seedDb(): Db {
     expenses,
   };
 }
+
+/** An empty database, used while signed out and as the start of a real center. */
+export function emptyDb(): Db {
+  return {
+    version: DB_VERSION,
+    center: { name: "", address: "", phone: "", plan: "free", defaultLang: "en", receiptFooter: "", nextReceiptNo: 1 },
+    staff: [], instructors: [], courses: [], groups: [], students: [],
+    enrollments: [], installments: [], payments: [], sessions: [], expenses: [],
+  };
+}

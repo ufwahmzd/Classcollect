@@ -1,16 +1,53 @@
-// Demo backend: the whole database lives in the browser's localStorage.
-// Screens only use useDb() and mutate(), so this file is the single place to
-// swap in a real backend such as Supabase later.
+// The app's data store. Screens only use useDb() and mutate(); this file
+// decides where the data lives:
+//   demo  - the sample academy, kept in this browser's localStorage.
+//   cloud - a real center in Supabase, shared across devices (see cloud.ts).
+// Both modes can be used from the same site: the demo buttons on the sign-in
+// page always open the demo, real accounts always use Supabase.
 
 import { useSyncExternalStore } from "react";
 import type { Db, User } from "./types";
-import { DB_VERSION, seedDb } from "./seed";
+import { DB_VERSION, emptyDb, seedDb } from "./seed";
 import { hashPassword } from "./hash";
+import * as cloud from "./cloud";
+
+export type Mode = "demo" | "cloud";
 
 const DB_KEY = "classcollect.demo.db";
 const USER_KEY = "classcollect.demo.user";
 
-function load(): Db {
+// ---------------------------------------------------------------- tiny observable state
+
+interface State {
+  mode: Mode | null;
+  db: Db;
+  user: User | null;
+  /** True while a saved cloud session is being restored. */
+  loading: boolean;
+  /** True after opening a password-reset link: show "choose a new password". */
+  recovery: boolean;
+  /** Number of cloud writes still in flight. */
+  saving: number;
+  /** Last cloud error, shown to the user. */
+  syncError: string | null;
+  /** A message for the sign-in page, e.g. after opening an email link. */
+  notice: cloud.InitResult["notice"];
+}
+
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
+function subscribe(l: () => void) {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+function set(patch: Partial<State>) {
+  state = { ...state, ...patch };
+  emit();
+}
+
+// ---------------------------------------------------------------- demo storage
+
+function loadDemo(): Db {
   try {
     const raw = localStorage.getItem(DB_KEY);
     if (raw) {
@@ -21,22 +58,20 @@ function load(): Db {
     /* fall through to a fresh demo */
   }
   const fresh = seedDb();
-  save(fresh);
+  saveDemo(fresh);
   return fresh;
 }
 
 /** Bring data saved by an older version of the demo up to date. */
 function migrate(d: Db): Db {
   for (const s of d.students) {
-    // Portal accounts now need a password. The demo student keeps theirs;
-    // anyone else marked active without one goes back to "invited".
     if (s.id === "stu_dina" && !s.portalPassword) s.portalPassword = hashPassword("Demo@Student2026");
     if (s.portal === "active" && !s.portalPassword) s.portal = "invited";
   }
   return d;
 }
 
-function save(db: Db) {
+function saveDemo(db: Db) {
   try {
     localStorage.setItem(DB_KEY, JSON.stringify(db));
   } catch {
@@ -44,114 +79,258 @@ function save(db: Db) {
   }
 }
 
-let db: Db = load();
-const listeners = new Set<() => void>();
-const emit = () => listeners.forEach((l) => l());
-
-function subscribe(l: () => void) {
-  listeners.add(l);
-  return () => listeners.delete(l);
-}
-
-export function useDb(): Db {
-  return useSyncExternalStore(subscribe, () => db);
-}
-
-export function getDb(): Db {
-  return db;
-}
-
-/** Apply a change to a copy of the database, then save and re-render. */
-export function mutate(fn: (draft: Db) => void) {
-  const draft = structuredClone(db);
-  fn(draft);
-  db = draft;
-  save(db);
-  emit();
-}
-
-export function resetDemo() {
-  db = seedDb();
-  save(db);
-  emit();
-}
-
-// ---------- signed-in user ----------
-
-let user: User | null = (() => {
+function savedDemoUser(): User | null {
   try {
     return JSON.parse(localStorage.getItem(USER_KEY) || "null");
   } catch {
     return null;
   }
-})();
-const userListeners = new Set<() => void>();
-
-export function useUser(): User | null {
-  return useSyncExternalStore(
-    (l) => {
-      userListeners.add(l);
-      return () => userListeners.delete(l);
-    },
-    () => user,
-  );
 }
+
+const demoUser = savedDemoUser();
+let state: State = {
+  mode: demoUser ? "demo" : null,
+  db: demoUser ? loadDemo() : emptyDb(),
+  user: demoUser,
+  loading: cloud.enabled,
+  recovery: false,
+  saving: 0,
+  syncError: null,
+  notice: null,
+};
+
+// ---------------------------------------------------------------- hooks used by screens
+
+export function useDb(): Db {
+  return useSyncExternalStore(subscribe, () => state.db);
+}
+export function getDb(): Db {
+  return state.db;
+}
+export function useUser(): User | null {
+  return useSyncExternalStore(subscribe, () => state.user);
+}
+export function useAppState(): State {
+  return useSyncExternalStore(subscribe, () => state);
+}
+export const isCloudConfigured = cloud.enabled;
+
+/** Apply a change to a copy of the database, then save and re-render. */
+export function mutate(fn: (draft: Db) => void) {
+  const prev = state.db;
+  const draft = structuredClone(prev);
+  fn(draft);
+  set({ db: draft });
+  if (state.mode === "demo") saveDemo(draft);
+  else if (state.mode === "cloud") queueSave(prev, draft);
+}
+
+export function resetDemo() {
+  if (state.mode !== "demo") return;
+  const fresh = seedDb();
+  saveDemo(fresh);
+  set({ db: fresh });
+}
+
+// ---------------------------------------------------------------- cloud saving
+
+let chain: Promise<void> = Promise.resolve();
+
+function queueSave(prev: Db, next: Db) {
+  const changes = cloud.diff(prev, next);
+  if (cloud.isEmpty(changes)) return;
+  set({ saving: state.saving + 1, syncError: null });
+  chain = chain
+    .then(() => cloud.save(changes))
+    .then(() => set({ saving: state.saving - 1 }))
+    .catch(async (e: unknown) => {
+      set({ saving: state.saving - 1, syncError: cloud.describeError(e) });
+      // The screen showed a change that didn't reach the server: load the truth.
+      await reload().catch(() => undefined);
+    });
+}
+
+/** Re-read the signed-in user's center from Supabase. */
+async function reload(): Promise<boolean> {
+  const access = await cloud.claim();
+  if (!access) {
+    await endCloudSession(null);
+    return false;
+  }
+  const db = await cloud.loadDb(access);
+  // Ignore the result if the user signed out meanwhile.
+  if (state.mode !== "cloud") return false;
+  set({ db, user: access.user });
+  return true;
+}
+
+async function endCloudSession(message: string | null) {
+  await cloud.signOut().catch(() => undefined);
+  set({ mode: null, db: emptyDb(), user: null, saving: 0, syncError: message });
+}
+
+// Pick up changes made by colleagues (or by the center, for students) when
+// the tab comes back into view.
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && state.mode === "cloud" && state.saving === 0) {
+      reload().catch(() => undefined);
+    }
+  });
+}
+
+// ---------------------------------------------------------------- start-up
+
+async function startCloud() {
+  if (!cloud.enabled) return;
+  try {
+    const { session, recovery, notice, fromLink } = await cloud.init(() => {
+      // Signed out in another tab, or the session expired.
+      if (state.mode === "cloud") set({ mode: null, db: emptyDb(), user: null });
+    });
+    set({ notice });
+    // An email link always wins over a demo left open in this browser.
+    if (session && fromLink && state.mode === "demo") {
+      localStorage.removeItem(USER_KEY);
+      set({ mode: null, db: emptyDb(), user: null });
+    }
+    if (session && state.mode !== "demo") {
+      set({ mode: "cloud", recovery });
+      await reload();
+    }
+  } catch (e) {
+    set({ mode: null, db: emptyDb(), user: null, syncError: cloud.describeError(e) });
+  }
+  set({ loading: false });
+}
+startCloud();
+
+// ---------------------------------------------------------------- demo accounts
 
 export const DEMO_ACCOUNTS = {
   staff: { email: "demo@classcollect.app", password: "Demo@ClassCollect2026" },
   student: { email: "student@classcollect.app", password: "Demo@Student2026" },
 };
 
-/** Returns an error key, or null when signed in. */
-export function signIn(email: string, password: string): string | null {
-  const e = email.trim().toLowerCase();
-  let next: User | null = null;
-  if (e === DEMO_ACCOUNTS.staff.email && password === DEMO_ACCOUNTS.staff.password) {
-    next = { kind: "staff", staffId: "stf_owner" };
-  } else {
-    const s = db.students.find((x) => x.email.trim().toLowerCase() === e && x.portal === "active");
-    if (s?.portalPassword && s.portalPassword === hashPassword(password)) next = { kind: "student", studentId: s.id };
+function startDemo(user: User, db?: Db) {
+  localStorage.setItem(USER_KEY, JSON.stringify(user));
+  set({ mode: "demo", db: db ?? loadDemo(), user, syncError: null, recovery: false });
+}
+
+/** Local demo sign-in. Returns true when the credentials belong to the demo. */
+function demoSignIn(email: string, password: string): boolean {
+  if (email === DEMO_ACCOUNTS.staff.email && password === DEMO_ACCOUNTS.staff.password) {
+    startDemo({ kind: "staff", staffId: "stf_owner" });
+    return true;
   }
-  if (!next) return "Wrong email or password. In this demo, use one of the demo accounts below.";
-  setUser(next);
+  // Students invited inside the demo (only when there is no real backend).
+  if (!cloud.enabled || email === DEMO_ACCOUNTS.student.email) {
+    const db = loadDemo();
+    const s = db.students.find((x) => x.email.trim().toLowerCase() === email && x.portal === "active");
+    if (s?.portalPassword && s.portalPassword === hashPassword(password)) {
+      startDemo({ kind: "student", studentId: s.id }, db);
+      return true;
+    }
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------- sign in / sign up / sign out
+// Errors are English keys for t().
+
+const NOT_LINKED = "This account isn't linked to a training center. Ask your center to invite you, or create a new center.";
+
+export async function signIn(email: string, password: string): Promise<string | null> {
+  const e = email.trim().toLowerCase();
+  if (demoSignIn(e, password)) return null;
+  if (!cloud.enabled) return "Wrong email or password. In this demo, use one of the demo accounts below.";
+
+  const err = await cloud.signIn(e, password);
+  if (err) return err;
+  return enterCloud();
+}
+
+async function enterCloud(): Promise<string | null> {
+  set({ mode: "cloud", syncError: null });
+  try {
+    if (!(await reload())) return NOT_LINKED;
+  } catch (x) {
+    await endCloudSession(null);
+    return cloud.describeError(x);
+  }
   return null;
+}
+
+export type SignUpResult = { error: string } | { done: "signed-in" | "check-email" };
+
+/** A new center owner creates their account and center. */
+export async function signUpCenter(f: { centerName: string; name: string; email: string; password: string; lang: string }): Promise<SignUpResult> {
+  if (!cloud.enabled) return { error: "This is a demo, so new centers can't be created yet. Use the demo account to explore." };
+  if (f.password.length < 8) return { error: "Use at least 8 characters for your password." };
+  return finishSignUp(await cloud.signUp(f.email.trim().toLowerCase(), f.password, {
+    center_name: f.centerName.trim(), full_name: f.name.trim(), lang: f.lang,
+  }));
 }
 
 /**
- * A student creates their portal account. Only emails the center has invited
- * can sign up. Returns an error key, or null when the account was created.
+ * Someone a center invited (a student or a staff member) creates their
+ * account. Without a real backend this uses the in-browser demo.
  */
-export function signUpStudent(email: string, password: string): string | null {
+export async function signUpInvited(email: string, password: string): Promise<SignUpResult> {
   const e = email.trim().toLowerCase();
+  if (password.length < 8) return { error: "Use at least 8 characters for your password." };
+  if (cloud.enabled) return finishSignUp(await cloud.signUp(e, password, {}));
+
+  const db = loadDemo();
   const s = db.students.find((x) => x.email.trim().toLowerCase() === e);
-  if (!s || s.portal === "none") return "There is no invitation for this email. Ask your training center to invite you to the portal.";
-  if (s.portal === "active") return "This email already has an account. Sign in instead.";
-  if (password.length < 8) return "Use at least 8 characters for your password.";
-  mutate((d) => {
-    const x = d.students.find((y) => y.id === s.id)!;
-    x.portal = "active";
-    x.portalPassword = hashPassword(password);
-  });
-  setUser({ kind: "student", studentId: s.id });
-  return null;
+  if (!s || s.portal === "none") return { error: "There is no invitation for this email. Ask your training center to invite you to the portal." };
+  if (s.portal === "active") return { error: "This email already has an account. Sign in instead." };
+  s.portal = "active";
+  s.portalPassword = hashPassword(password);
+  saveDemo(db);
+  startDemo({ kind: "student", studentId: s.id }, db);
+  return { done: "signed-in" };
 }
 
-function setUser(next: User | null) {
-  user = next;
-  if (next) localStorage.setItem(USER_KEY, JSON.stringify(next));
-  else localStorage.removeItem(USER_KEY);
-  userListeners.forEach((l) => l());
+async function finishSignUp(r: cloud.SignUpOutcome): Promise<SignUpResult> {
+  if ("error" in r || r.done === "check-email") return r;
+  const err = await enterCloud();
+  return err ? { error: err } : { done: "signed-in" };
+}
+
+export async function requestPasswordReset(email: string): Promise<string | null> {
+  return cloud.requestPasswordReset(email.trim().toLowerCase());
+}
+
+export async function setNewPassword(password: string): Promise<string | null> {
+  if (password.length < 8) return "Use at least 8 characters for your password.";
+  // The page shows "Password changed" until the user continues (finishRecovery).
+  return cloud.updatePassword(password);
+}
+
+export function finishRecovery() {
+  set({ recovery: false });
 }
 
 export function signOut() {
-  setUser(null);
+  if (state.mode === "cloud") {
+    endCloudSession(null);
+    return;
+  }
+  localStorage.removeItem(USER_KEY);
+  set({ mode: null, db: emptyDb(), user: null });
 }
 
-// Revoking a student's portal access (or deleting them) ends their session at once.
+export function dismissSyncError() {
+  set({ syncError: null, notice: null });
+}
+
+// In the demo, revoking a student's portal access (or deleting them) ends
+// their session at once. In the cloud the database does this.
 subscribe(() => {
-  const u = user;
-  if (u?.kind === "student") {
-    const s = db.students.find((x) => x.id === u.studentId);
-    if (!s || s.portal !== "active") setUser(null);
+  const u = state.user;
+  if (state.mode === "demo" && u?.kind === "student") {
+    const s = state.db.students.find((x) => x.id === u.studentId);
+    if (!s || s.portal !== "active") signOut();
   }
 });

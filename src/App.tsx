@@ -1,5 +1,5 @@
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
-import { useUser } from "./lib/store";
+import { useAppState } from "./lib/store";
 import { Layout } from "./components/Layout";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
@@ -16,15 +16,24 @@ import Instructors from "./pages/Instructors";
 import SettingsPage from "./pages/Settings";
 import ReceiptPage from "./pages/Receipt";
 import Portal from "./pages/portal/Portal";
-import StudentSignup from "./pages/portal/Signup";
+import InvitedSignup from "./pages/portal/Signup";
+import CreateCenter from "./pages/CreateCenter";
+import NewPassword from "./pages/NewPassword";
+import { LogoMark } from "./components/Logo";
 
 // Hash-based URLs (#/students) so the app works on GitHub Pages without server rewrites.
 export default function App() {
-  const user = useUser();
+  const { user, loading, recovery } = useAppState();
+  if (loading) {
+    return <div className="grid min-h-screen place-items-center"><div className="animate-pulse"><LogoMark /></div></div>;
+  }
+  if (recovery && user) return <NewPassword />;
   return (
     <HashRouter>
       <Routes>
-        {!user && <Route path="/portal/signup" element={<StudentSignup />} />}
+        {!user && <Route path="/portal/signup" element={<InvitedSignup />} />}
+        {!user && <Route path="/join" element={<InvitedSignup staff />} />}
+        {!user && <Route path="/signup" element={<CreateCenter />} />}
         {!user && <Route path="*" element={<Login />} />}
         {user && <Route path="/receipt/:id" element={<ReceiptPage />} />}
         {user?.kind === "student" && <Route path="*" element={<Portal />} />}
