@@ -7,6 +7,7 @@ import { attendanceFor, installmentsForEnrollment, studentEnrollments, studentTo
 import { StatCard, Tabs, Badge, Empty } from "../../components/ui";
 import { ScheduleChips, InstallmentBadge, ActiveBadge } from "../../components/bits";
 import { LangButton, ThemeButton } from "../../components/Layout";
+import { InstallButton } from "../../components/Install";
 import { METHOD_LABEL } from "../../components/dialogs";
 
 type Tab = "courses" | "payments" | "installments" | "attendance";
@@ -46,6 +47,7 @@ export default function Portal() {
             <div className="text-xs text-slate-500">{t("Student portal")}</div>
           </div>
           <div className="ms-auto flex items-center gap-2">
+            <InstallButton compact />
             <ThemeButton />
             <LangButton className="px-3" />
             <button className="icon-btn size-9" onClick={signOut} aria-label={t("Sign out")} title={t("Sign out")}><LogOut size={18} /></button>

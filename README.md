@@ -12,6 +12,22 @@ payments and installments, in Arabic and English, priced in EGP.
 
 The sign-in page also has one-click buttons for both.
 
+## Install it as an app
+
+ClassCollect installs like a normal app: it gets its own icon, opens
+full-screen without the browser bars, and opens even without internet (the
+demo works offline; real center data needs a connection).
+
+- **Android (Chrome):** open the site, tap **Install app** at the top (or the
+  browser menu → **Install app** / **Add to Home screen**).
+- **iPhone / iPad (Safari):** tap **Install app** for the steps: **Share** →
+  **Add to Home Screen** → **Add**.
+- **Windows / Mac (Chrome or Edge):** click **Install app** at the top, or the
+  install icon in the address bar.
+
+Updates arrive automatically: the next time the app opens online it uses the
+newest version.
+
 ## What it does
 
 **For the center's staff**

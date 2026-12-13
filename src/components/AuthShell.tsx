@@ -3,6 +3,7 @@ import { CheckCircle2, MailCheck } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { Logo } from "./Logo";
 import { LangButton, ThemeButton } from "./Layout";
+import { InstallButton } from "./Install";
 
 /** Two-column layout shared by the sign-in and student sign-up pages. */
 export function AuthShell({ children }: { children: ReactNode }) {
@@ -27,7 +28,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
       <div className="flex flex-col bg-white dark:bg-slate-950">
         <div className="flex items-center justify-between p-4 sm:p-6">
           <div className="lg:invisible"><Logo small /></div>
-          <div className="flex items-center gap-2"><ThemeButton /><LangButton /></div>
+          <div className="flex items-center gap-2"><InstallButton /><ThemeButton /><LangButton /></div>
         </div>
         <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-6 pb-12">{children}</div>
       </div>
