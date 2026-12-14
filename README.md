@@ -51,6 +51,10 @@ newest version.
   instructor picks. The code changes every 20 seconds, so a photo of it soon
   stops working. Finishing marks everyone else absent, and it all lands in the
   group's normal attendance.
+  An optional **location check** (within 50, 100 or 200 m) records where the
+  instructor is when they start the QR, and only accepts check-ins from phones
+  that close, allowing for GPS error. Students' locations are checked, never
+  saved.
 - **Payments:** cash, InstaPay, card, bank transfer or mobile wallet, full or partial.
   Shows the agreed price, already paid and remaining balance, and blocks
   overpayment. Each payment gets a receipt number that is never reused.

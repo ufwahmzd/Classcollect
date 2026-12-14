@@ -149,6 +149,10 @@ export interface QrState {
   sessionId: string;
   /** Minutes after opening when check-ins count as late; 0 = never late. */
   lateAfter: number;
+  /** Location check: how close (metres) students must be to where the QR was opened; null = off. */
+  radius: number | null;
+  /** Check-ins refused because the student was too far away. */
+  farTries: number;
   openedAt: string;
   closed: boolean;
   /** The 6-digit code to show now (null once closed). */
@@ -161,7 +165,15 @@ export interface QrState {
 
 export type CheckInResult =
   | { ok: true; already: boolean; mark: "present" | "late"; groupId: string; date: string }
-  | { ok: false; reason: "wrong" | "slow_down" | "not_open" };
+  | { ok: false; reason: "wrong" | "slow_down" | "not_open" | "need_location" | "rough_location" }
+  | { ok: false; reason: "too_far"; distance: number };
+
+/** A point from the phone's location, with how precise it is in metres. */
+export interface Spot {
+  lat: number;
+  lng: number;
+  acc: number;
+}
 
 /**
  * A student's report that they paid by InstaPay. Staff check the transfer
