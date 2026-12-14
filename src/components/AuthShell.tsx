@@ -9,7 +9,7 @@ import { InstallButton } from "./Install";
 export function AuthShell({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   return (
-    <div className="grid min-h-screen lg:grid-cols-2">
+    <div className="grid min-h-svh lg:grid-cols-2">
       <div className="relative hidden overflow-hidden bg-slate-900 p-12 text-white lg:flex lg:flex-col">
         <div className="absolute -top-40 end-0 size-[36rem] rounded-full bg-brand-600/30 blur-3xl" />
         <div className="absolute -bottom-40 -start-20 size-[28rem] rounded-full bg-sky-600/20 blur-3xl" />

@@ -51,7 +51,7 @@ function serviceWorker(): Plugin {
       const built = Object.keys(bundle).filter((f) => !f.endsWith(".map"));
       const files = ["./", "./index.html", "./manifest.webmanifest", "./favicon.svg",
         "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png",
-        ...built.filter((f) => f !== "index.html").map((f) => "./" + f)];
+        ...built.filter((f) => f !== "index.html" && !(f.endsWith(".woff2") && !f.includes("-latin-wght"))).map((f) => "./" + f)];
       const version = hash(files.join("\n"));
       this.emitFile({ type: "asset", fileName: "sw.js", source: SW_SOURCE(version, files) });
     },

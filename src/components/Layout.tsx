@@ -132,7 +132,7 @@ export function Shell({ title, subtitle, groups, footer, person }: {
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) =>
-                  `nav-item group relative mb-0.5 flex items-center gap-3 rounded-lg px-3 py-2 text-[15px] transition-all duration-200 ${isActive ? "nav-active bg-white/10 font-medium text-white" : "hover:bg-white/5 hover:text-white"}`
+                  `nav-item group relative mb-0.5 flex items-center gap-3 rounded-lg px-3 py-2 text-[15px] transition-colors duration-200 ${isActive ? "nav-active bg-white/10 font-medium text-white" : "hover:bg-white/5 hover:text-white"}`
                 }
               >
                 <item.icon size={19} strokeWidth={1.75} className="transition-transform duration-200 group-hover:scale-110" />
@@ -148,7 +148,7 @@ export function Shell({ title, subtitle, groups, footer, person }: {
   );
 
   return (
-    <div className="min-h-screen lg:ps-72">
+    <div className="min-h-svh lg:ps-72">
       <aside className="fixed inset-y-0 start-0 z-30 hidden w-72 lg:block">{sidebar}</aside>
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden">

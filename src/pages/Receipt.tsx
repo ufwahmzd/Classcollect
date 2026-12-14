@@ -34,7 +34,7 @@ export default function ReceiptPage() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-100 py-6 print:bg-white print:py-0 dark:bg-slate-950">
+    <div className="min-h-svh bg-slate-100 py-6 print:bg-white print:py-0 dark:bg-slate-950">
       <div className="mx-auto mb-4 flex max-w-2xl items-center justify-between gap-2 px-4 print:hidden">
         <button className="btn-secondary" onClick={() => nav(-1)}>{lang === "ar" ? <ArrowRight size={16} /> : <ArrowLeft size={16} />}{t("Back")}</button>
         <div className="flex gap-2">

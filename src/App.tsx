@@ -48,7 +48,7 @@ export default function App() {
   useEffect(() => { if (!loading) hideSplash(); }, [loading]);
   if (loading) {
     // Fallback if the splash in index.html is already gone.
-    return <div className="grid min-h-screen place-items-center"><div className="animate-pulse"><LogoMark /></div></div>;
+    return <div className="grid min-h-svh place-items-center"><div className="animate-pulse"><LogoMark /></div></div>;
   }
   if (recovery && user) return <NewPassword />;
   return (

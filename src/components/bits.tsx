@@ -77,7 +77,7 @@ export function BarChart({ data, format }: { data: { label: string; value: numbe
           </div>
         </div>
         <div className="absolute inset-x-0 bottom-0 flex gap-[3%] px-[1%] text-center text-xs text-slate-500">
-          {data.map((d, i) => <div key={i} className={`flex-1 overflow-visible text-[11px] whitespace-nowrap sm:text-xs ${i % 2 ? "max-sm:invisible" : ""}`}>{d.label}</div>)}
+          {data.map((d, i) => <div key={i} className={`flex min-w-0 flex-1 text-[11px] whitespace-nowrap sm:text-xs ${i === 0 ? "justify-start" : i === data.length - 1 ? "justify-end" : "justify-center"} ${i % 2 ? "max-sm:invisible" : ""}`}><span>{d.label}</span></div>)}
         </div>
       </div>
     </div>

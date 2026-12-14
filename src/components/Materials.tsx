@@ -81,8 +81,8 @@ function Due({ m, answer }: { m: Material; answer?: Submission }) {
   if (m.kind !== "assignment") return null;
   const late = m.dueDate && !answer && m.dueDate < today();
   return (
-    <span className={late ? "text-red-600" : ""}>
-      {m.dueDate ? t("Due {d}", { d: date(m.dueDate) }) : t("No due date")} · {t("Out of {n}", { n: m.maxScore ?? 0 })}
+    <span className={late ? "font-medium text-red-600" : ""}>
+      {late && <>{t("Late")} · </>}{m.dueDate ? t("Due {d}", { d: date(m.dueDate) }) : t("No due date")} · {t("Out of {n}", { n: m.maxScore ?? 0 })}
     </span>
   );
 }

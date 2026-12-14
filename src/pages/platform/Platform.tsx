@@ -21,7 +21,7 @@ type Tab = "check" | "centers" | "history" | "settings";
 export function PlatformStandalone() {
   const { t } = useI18n();
   return (
-    <div className="min-h-screen">
+    <div className="min-h-svh">
       <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 sm:px-6">
           <Logo small />
@@ -213,7 +213,7 @@ function CenterList({ centers }: { centers: PlatformCenter[] }) {
                   <td><div className="font-medium" dir="auto">{c.name}</div>{c.phone && <div className="text-xs text-slate-500" dir="ltr" style={{ textAlign: "start" }}>{c.phone}</div>}</td>
                   <td>{c.owners.map((o) => <div key={o.email}><span dir="auto">{o.name}</span> <span className="text-xs text-slate-500" dir="ltr">{o.email}</span></div>)}</td>
                   <td><PlanCell c={c} /></td>
-                  <td className={`num ${c.activeStudents > limit ? "font-semibold text-red-600" : ""}`}>{num(c.activeStudents)} / {num(limit)}</td>
+                  <td className={`num ${c.activeStudents > limit ? "font-semibold text-red-600" : ""}`}>{num(c.activeStudents)} / {num(limit)}{c.activeStudents > limit && <div className="text-xs">{t("Over the limit")}</div>}</td>
                   <td className="whitespace-nowrap">{date(c.createdAt.slice(0, 10))}</td>
                   <td className="text-end"><button className="btn-secondary btn-sm" onClick={() => setEditing(c)}><Pencil size={14} />{t("Change plan")}</button></td>
                 </tr>

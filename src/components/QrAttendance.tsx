@@ -223,7 +223,7 @@ function QrScreen({ initial, onClose }: { initial: QrState; onClose: () => void 
           <div className="flex flex-col items-center justify-center">
             {qr.closed ? (
               <div className="grid place-items-center gap-3 py-10 text-center">
-                <CheckCircle2 size={56} className="text-green-600" />
+                <CheckCircle2 size={56} className="text-emerald-600" />
                 <div className="text-lg font-semibold">{t("{a} of {b} checked in", { a: num(arrived), b: num(students.length) })}</div>
                 <p className="max-w-sm text-sm text-slate-500">{t("Saved to the group's attendance. Your center sees it on the Attendance page.")}</p>
               </div>
@@ -236,7 +236,7 @@ function QrScreen({ initial, onClose }: { initial: QrState; onClose: () => void 
                   {qr.code?.slice(0, 3)} {qr.code?.slice(3)}
                 </div>
                 <div className="mt-3 h-1.5 w-56 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                  <div className="h-full rounded-full bg-brand-600 transition-[width] duration-300" style={{ width: `${(left / 20) * 100}%` }} />
+                  <div className="h-full w-full origin-left rounded-full bg-brand-600 transition-transform duration-300 ease-out rtl:origin-right" style={{ transform: `scaleX(${left / 20})` }} />
                 </div>
                 <p className="mt-2 text-sm text-slate-500">{t("New code in {n}s", { n: num(left) })}</p>
               </>
@@ -248,7 +248,7 @@ function QrScreen({ initial, onClose }: { initial: QrState; onClose: () => void 
               <h3 className="font-semibold">{t("Checked in")}</h3>
               <span className="text-2xl font-bold tabular-nums" data-testid="qr-count">{num(arrived)}<span className="text-base font-medium text-slate-400"> / {num(students.length)}</span></span>
             </div>
-            <ul className="max-h-[50vh] flex-1 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800" data-testid="qr-list">
+            <ul className="max-h-[50svh] flex-1 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800" data-testid="qr-list">
               {students.map((s) => (
                 <li key={s.id} className="flex items-center gap-2 border-b border-slate-100 px-3 py-2 text-sm last:border-0 dark:border-slate-800">
                   <span className="min-w-0 flex-1 truncate" dir="auto">{s.name}</span>
@@ -382,7 +382,7 @@ function CheckInDialog({ code, onClose }: { code?: string; onClose: () => void }
     <Modal open onClose={onClose} title={t("Check in to class")}>
       {ok ? (
         <div className="grid place-items-center gap-2 py-4 text-center" data-testid="checkin-result">
-          <CheckCircle2 size={56} className={ok.mark === "late" ? "text-amber-500" : "text-green-600"} />
+          <CheckCircle2 size={56} className={ok.mark === "late" ? "text-amber-500" : "text-emerald-600"} />
           <div className="text-xl font-bold">{ok.already ? t("You're already checked in") : ok.mark === "late" ? t("Checked in: late") : t("Checked in: present")}</div>
           <p className="text-slate-500" dir="auto">{courseName}{g && <> · {g.name}</>} · {date(ok.date)}</p>
           <button className="btn-primary mt-3" onClick={onClose}>{t("Done")}</button>
