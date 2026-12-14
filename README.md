@@ -213,4 +213,8 @@ React, TypeScript, Vite, Tailwind CSS, React Router, Lucide icons and Supabase.
 
 ## License
 
-Released under the [MIT License](LICENSE).
+Copyright (c) 2026 ufwahmzd. All rights reserved.
+
+ClassCollect is **proprietary software**. The code is visible here for viewing
+only: you may not use, copy, modify or distribute it without written
+permission. See [LICENSE](LICENSE) for the full terms.
