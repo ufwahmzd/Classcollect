@@ -6,7 +6,7 @@
 // page always open the demo, real accounts always use Supabase.
 
 import { useSyncExternalStore } from "react";
-import type { AttendanceMark, Billing, CheckInResult, Db, FileRef, InstaPaySettings, Material, PaidPlan, PlanId, Platform, QrState, Session, Submission, SubscriptionRequest, User } from "./types";
+import type { AttendanceMark, Billing, CheckInResult, Db, FileRef, InstaPaySettings, Material, PaidPlan, PlanId, Platform, QrState, Session, Spot, Submission, SubscriptionRequest, User } from "./types";
 import { DB_VERSION, demoMaterials, emptyDb, seedDb } from "./seed";
 import { demoFiles, downloadBlob, fileProblem, fileType, safeName, toRef } from "./files";
 import { addDays, addMonths, today } from "./dates";
@@ -867,6 +867,8 @@ interface DemoQr {
   lateAfter: number;
   openedAt: number;
   closedAt?: number;
+  place?: { lat: number; lng: number; radius: number };
+  farTries?: number;
 }
 
 const QR_STEP = 20_000; // the code changes every 20 seconds
@@ -891,6 +893,7 @@ function demoQrState(q: DemoQr): QrState {
   const t = Date.now();
   return {
     id: q.id, groupId: q.groupId, date: q.date, sessionId: q.sessionId, lateAfter: q.lateAfter,
+    radius: q.place?.radius ?? null, farTries: q.farTries ?? 0,
     openedAt: new Date(q.openedAt).toISOString(), closed: !qrLive(q, t),
     code: qrLive(q, t) ? qrCode(q.secret, qrWindow(t)) : null,
     changesAt: (qrWindow(t) + 1) * QR_STEP, now: t,
@@ -914,13 +917,13 @@ function myGroups(): string[] {
 }
 
 /** An instructor starts (or goes back to) the QR check-in for a group's class today. */
-export async function openQrAttendance(groupId: string, lateAfter: number): Promise<QrState | string> {
+export async function openQrAttendance(groupId: string, lateAfter: number, place?: { lat: number; lng: number; radius: number }): Promise<QrState | string> {
   const u = state.user;
   if (u?.kind !== "instructor") return "Only instructors take QR attendance.";
   if (!myGroups().includes(groupId)) return "You don't teach this group.";
   const date = today();
   try {
-    if (state.mode === "cloud") return await cloud.qrOpen(groupId, date, lateAfter);
+    if (state.mode === "cloud") return await cloud.qrOpen(groupId, date, lateAfter, place);
     const list = demoQrs();
     const open = list.find((q) => q.groupId === groupId && q.date === date && qrLive(q));
     if (open) return demoQrState(open);
@@ -933,7 +936,7 @@ export async function openQrAttendance(groupId: string, lateAfter: number): Prom
       saveDemo(draft);
     }
     const q: DemoQr = { id: newId("qr"), groupId, date, sessionId: session.id, secret: newId("sec") + Math.random().toString(36).slice(2),
-      instructorId: u.instructorId, lateAfter, openedAt: Date.now() };
+      instructorId: u.instructorId, lateAfter, openedAt: Date.now(), place };
     saveDemoQrs([...list, q]);
     return demoQrState(q);
   } catch (e) {
@@ -978,13 +981,13 @@ export async function closeQrAttendance(id: string, markAbsent: boolean): Promis
 }
 
 /** A student checks in with the code from the QR (or typed in). */
-export async function checkInWithCode(raw: string): Promise<CheckInResult | string> {
+export async function checkInWithCode(raw: string, spot?: Spot): Promise<CheckInResult | string> {
   const u = state.user;
   if (u?.kind !== "student") return "Sign in with your student account to check in.";
   const code = raw.replace(/\D/g, "");
   try {
     if (state.mode === "cloud") {
-      const r = await cloud.qrCheckIn(code);
+      const r = await cloud.qrCheckIn(code, spot);
       if (r.ok) await reload();
       return r;
     }
@@ -995,17 +998,37 @@ export async function checkInWithCode(raw: string): Promise<CheckInResult | stri
     const open = demoQrs().filter((q) => qrLive(q, t) && mine.has(q.groupId));
     if (!open.length) return { ok: false, reason: "not_open" };
     const w = qrWindow(t);
-    const q = code.length === 6 ? open.find((x) => code === qrCode(x.secret, w) || code === qrCode(x.secret, w - 1)) : undefined;
+    const fits = (x: DemoQr) => code === qrCode(x.secret, w) || code === qrCode(x.secret, w - 1)
+      || (!!x.place && !!spot && (code === qrCode(x.secret, w - 2) || code === qrCode(x.secret, w - 3)));
+    const q = code.length === 6 ? open.find(fits) : undefined;
     if (!q) {
       demoAttempts.push(t);
       return { ok: false, reason: "wrong" };
     }
     const cur = state.db.sessions.find((s) => s.id === q.sessionId)?.marks[u.studentId];
     if (cur === "present" || cur === "late") return { ok: true, already: true, mark: cur, groupId: q.groupId, date: q.date };
+    if (q.place) {
+      if (!spot) return { ok: false, reason: "need_location" };
+      if (!(spot.acc >= 0 && spot.acc <= 1000)) return { ok: false, reason: "rough_location" };
+      const d = distanceM(q.place.lat, q.place.lng, spot.lat, spot.lng);
+      if (d > q.place.radius + Math.min(spot.acc, q.place.radius)) {
+        const list = demoQrs();
+        const x = list.find((y) => y.id === q.id);
+        if (x) { x.farTries = (x.farTries ?? 0) + 1; saveDemoQrs(list); }
+        return { ok: false, reason: "too_far", distance: Math.round(d) };
+      }
+    }
     const mark: AttendanceMark = q.lateAfter > 0 && t > q.openedAt + q.lateAfter * 60_000 ? "late" : "present";
     demoSetMarks(q.sessionId, (s) => { s.marks[u.studentId] = mark; });
     return { ok: true, already: false, mark, groupId: q.groupId, date: q.date };
   } catch (e) {
     return state.mode === "cloud" ? cloud.describeError(e) : OOPS;
   }
+}
+
+/** Distance in metres between two points (haversine), as the database works it out. */
+function distanceM(lat1: number, lng1: number, lat2: number, lng2: number) {
+  const r = (x: number) => (x * Math.PI) / 180;
+  const a = Math.sin(r(lat2 - lat1) / 2) ** 2 + Math.cos(r(lat1)) * Math.cos(r(lat2)) * Math.sin(r(lng2 - lng1) / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(a));
 }

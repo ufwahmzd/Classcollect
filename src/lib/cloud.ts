@@ -4,7 +4,7 @@
 // without them the app runs as a demo only.
 
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
-import type { Billing, Center, Db, FileRef, InstaPaySettings, Material, PlanId, Platform, User, QrState, CheckInResult } from "./types";
+import type { Billing, Center, Db, FileRef, InstaPaySettings, Material, PlanId, Platform, User, QrState, CheckInResult, Spot } from "./types";
 import { emptyDb } from "./seed";
 
 const URL_ = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? "";
@@ -278,8 +278,11 @@ export async function submitAssignment(materialId: string, files: FileRef[], not
 /** A student reports an InstaPay transfer (checked by cc_submit_payment). */
 // ---------------------------------------------------------------- QR attendance
 
-export async function qrOpen(groupId: string, date: string, lateAfter: number): Promise<QrState> {
-  const { data, error } = await client().rpc("cc_qr_open", { p_group: groupId, p_date: date, p_late_after: lateAfter });
+export async function qrOpen(groupId: string, date: string, lateAfter: number, place?: { lat: number; lng: number; radius: number }): Promise<QrState> {
+  const { data, error } = await client().rpc("cc_qr_open", {
+    p_group: groupId, p_date: date, p_late_after: lateAfter,
+    p_lat: place?.lat ?? null, p_lng: place?.lng ?? null, p_radius: place?.radius ?? null,
+  });
   if (error) throw error;
   return data as QrState;
 }
@@ -293,8 +296,8 @@ export async function qrClose(id: string, markAbsent: boolean): Promise<QrState>
   if (error) throw error;
   return data as QrState;
 }
-export async function qrCheckIn(code: string): Promise<CheckInResult> {
-  const { data, error } = await client().rpc("cc_qr_checkin", { p_code: code });
+export async function qrCheckIn(code: string, spot?: Spot): Promise<CheckInResult> {
+  const { data, error } = await client().rpc("cc_qr_checkin", { p_code: code, p_lat: spot?.lat ?? null, p_lng: spot?.lng ?? null, p_acc: spot?.acc ?? null });
   if (error) throw error;
   return data as CheckInResult;
 }

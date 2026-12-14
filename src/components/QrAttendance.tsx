@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import QRCode from "qrcode";
-import { Camera, CheckCircle2, Maximize2, QrCode, ScanLine, XCircle } from "lucide-react";
+import { Camera, CheckCircle2, MapPin, Maximize2, QrCode, ScanLine, XCircle } from "lucide-react";
 import { checkInWithCode, closeQrAttendance, openQrAttendance, qrAttendanceState, useDb } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import { upcomingClasses } from "../lib/logic";
 import { today } from "../lib/dates";
-import type { AttendanceMark, CheckInResult, Group, QrState } from "../lib/types";
+import type { AttendanceMark, CheckInResult, Group, QrState, Spot } from "../lib/types";
 import { Badge, Modal } from "./ui";
 
 /** The link a QR holds: it opens the student portal and checks the student in. */
@@ -23,6 +23,22 @@ export function codeFrom(text: string): string | null {
 }
 
 const LATE_CHOICES = [5, 10, 15, 30, 0];
+const RADIUS_CHOICES = [50, 100, 200];
+const PLACE_KEY = "classcollect.qr.place";
+
+/** Where this phone or computer is now. Rejects with a message to show. */
+export function currentSpot(): Promise<Spot> {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject("This device can't share its location.");
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }),
+      (e) => reject(e.code === e.PERMISSION_DENIED
+        ? "Location access is blocked. Allow it for this site in your browser settings, then try again."
+        : "Couldn't find your location. Turn on location (GPS) and try again."),
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
+    );
+  });
+}
 
 // ---------------------------------------------------------------- instructor
 
@@ -35,14 +51,30 @@ export function TeacherAttendance({ groups }: { groups: Group[] }) {
   const running = groups.filter((g) => g.startDate <= T && g.endDate >= T);
   const [other, setOther] = useState("");
   const [lateAfter, setLateAfter] = useState(15);
+  const [radius, setRadius] = useState(() => Number(localStorage.getItem(PLACE_KEY)) || 0); // 0 = no location check
   const [busy, setBusy] = useState("");
+  const [locating, setLocating] = useState(false);
   const [error, setError] = useState("");
   const [qr, setQr] = useState<QrState | null>(null);
 
+  const chooseRadius = (n: number) => { setRadius(n); localStorage.setItem(PLACE_KEY, String(n)); };
   const start = async (groupId: string) => {
     setBusy(groupId);
     setError("");
-    const r = await openQrAttendance(groupId, lateAfter);
+    let place: { lat: number; lng: number; radius: number } | undefined;
+    if (radius) {
+      setLocating(true);
+      try {
+        const spot = await currentSpot();
+        place = { lat: spot.lat, lng: spot.lng, radius };
+      } catch (e) {
+        setLocating(false);
+        setBusy("");
+        return setError(`${t(String(e))} ${t("Or turn off the location check.")}`);
+      }
+      setLocating(false);
+    }
+    const r = await openQrAttendance(groupId, lateAfter, place);
     setBusy("");
     if (typeof r === "string") setError(r);
     else setQr(r);
@@ -59,6 +91,13 @@ export function TeacherAttendance({ groups }: { groups: Group[] }) {
           <p className="text-sm text-slate-500">{t("Show the QR in class. Students scan it from their portal and are marked present.")}</p>
         </div>
         <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+          <MapPin size={15} />{t("Location check")}
+          <select className="input w-auto py-1.5" value={radius} onChange={(e) => chooseRadius(Number(e.target.value))} aria-label={t("Location check")} data-testid="radius">
+            <option value={0}>{t("Off")}</option>
+            {RADIUS_CHOICES.map((m) => <option key={m} value={m}>{t("Within {n} m", { n: m })}</option>)}
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
           {t("Late after")}
           <select className="input w-auto py-1.5" value={lateAfter} onChange={(e) => setLateAfter(Number(e.target.value))} aria-label={t("Late after")}>
             {LATE_CHOICES.map((m) => <option key={m} value={m}>{m ? t("{n} minutes", { n: m }) : t("Never late")}</option>)}
@@ -74,7 +113,7 @@ export function TeacherAttendance({ groups }: { groups: Group[] }) {
                 <div className="text-sm text-slate-500" dir="auto">{t("Today")} · {time(c.start)} – {time(c.end)}{c.room && <> · {c.room}</>}</div>
               </div>
               <button className="btn-primary btn-sm" disabled={!!busy} onClick={() => start(c.groupId)}>
-                <QrCode size={15} />{busy === c.groupId ? t("Starting…") : t("Start QR attendance")}
+                <QrCode size={15} />{busy === c.groupId ? (locating ? t("Finding your location…") : t("Starting…")) : t("Start QR attendance")}
               </button>
             </li>
           ))}
@@ -91,6 +130,7 @@ export function TeacherAttendance({ groups }: { groups: Group[] }) {
           <button className="btn-secondary btn-sm" disabled={!other || !!busy} onClick={() => start(other)}><QrCode size={15} />{t("Start QR attendance")}</button>
         </div>
       )}
+      {radius > 0 && <p className="px-5 pb-4 text-xs text-slate-500">{t("Start the QR from the classroom: students must be within {n} m of where you are. Their location is only checked, never saved.", { n: radius })}</p>}
       {error && <p className="px-5 pb-4 text-sm text-red-600" role="alert">{t(error)}</p>}
       {qr && <QrScreen initial={qr} onClose={() => setQr(null)} />}
     </div>
@@ -168,6 +208,12 @@ function QrScreen({ initial, onClose }: { initial: QrState; onClose: () => void 
             <p className="text-sm text-slate-500">
               {qr.closed ? t("Attendance finished") : qr.lateAfter ? t("Scan to check in. After {n} minutes you're marked late.", { n: qr.lateAfter }) : t("Scan to check in.")}
             </p>
+            {qr.radius != null && (
+              <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="qr-place">
+                <span className="inline-flex items-center gap-1 text-brand-600"><MapPin size={14} />{t("Location check: within {n} m", { n: qr.radius })}</span>
+                {qr.farTries > 0 && <span className="text-amber-600">{t("{n} refused for being too far away", { n: num(qr.farTries) })}</span>}
+              </p>
+            )}
           </div>
           {!qr.closed && <button className="btn-ghost btn-sm" onClick={fullScreen}><Maximize2 size={15} />{t("Full screen")}</button>}
           <button className="btn-secondary btn-sm" onClick={onClose}>{qr.closed ? t("Close") : t("Hide")}</button>
@@ -271,12 +317,43 @@ function CheckInDialog({ code, onClose }: { code?: string; onClose: () => void }
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<CheckInResult | null>(null);
   const [error, setError] = useState("");
+  const [locating, setLocating] = useState(false);
+  const [placeError, setPlaceError] = useState("");
   const sent = useRef(false);
+  const spot = useRef<Promise<Spot> | null>(null);
+  const found = useRef<Spot | undefined>(undefined);
+  const locate = () => {
+    const p = currentSpot();
+    p.then((x) => { found.current = x; }, () => undefined);
+    return (spot.current = p);
+  };
+
+  // If this site may already use the location, start finding it now, so a
+  // class that checks it doesn't have to wait. Nothing waits for it otherwise.
+  useEffect(() => {
+    navigator.permissions?.query({ name: "geolocation" }).then((p) => {
+      if (p.state === "granted" && !spot.current) locate();
+    }, () => undefined);
+  }, []);
 
   const send = useCallback(async (c: string) => {
     setBusy(true);
     setError("");
-    const r = await checkInWithCode(c);
+    setPlaceError("");
+    let r = await checkInWithCode(c, found.current);
+    if (typeof r !== "string" && !r.ok && r.reason === "need_location") {
+      // This class checks that students are in the room: get the location, then try again.
+      setLocating(true);
+      try {
+        r = await checkInWithCode(c, await (spot.current ?? locate()));
+      } catch (e) {
+        spot.current = null;
+        setLocating(false);
+        setBusy(false);
+        return setPlaceError(String(e));
+      }
+      setLocating(false);
+    }
     setBusy(false);
     if (typeof r === "string") setError(r);
     else setResult(r);
@@ -292,7 +369,10 @@ function CheckInDialog({ code, onClose }: { code?: string; onClose: () => void }
     else setError(t("That isn't a ClassCollect attendance QR."));
   }, [send, t]);
 
-  const again = () => { setResult(null); setError(""); setTyped(""); };
+  const again = () => {
+    setResult(null); setError(""); setPlaceError(""); setTyped("");
+    found.current = undefined; spot.current = null; // the student may have moved: find them again
+  };
   const ok = result?.ok ? result : null;
   const g = ok ? db.groups.find((x) => x.id === ok.groupId) : undefined;
   const courseName = g ? db.courses.find((c) => c.id === g.courseId)?.name : "";
@@ -307,15 +387,30 @@ function CheckInDialog({ code, onClose }: { code?: string; onClose: () => void }
           <p className="text-slate-500" dir="auto">{courseName}{g && <> · {g.name}</>} · {date(ok.date)}</p>
           <button className="btn-primary mt-3" onClick={onClose}>{t("Done")}</button>
         </div>
+      ) : placeError ? (
+        <div className="grid place-items-center gap-2 py-4 text-center" data-testid="checkin-result">
+          <MapPin size={56} className="text-red-500" />
+          <div className="text-lg font-semibold">{t("This class checks that you're in the room")}</div>
+          <p className="max-w-sm text-sm text-slate-500">{t(placeError)}</p>
+          <div className="mt-3 flex gap-2">
+            <button className="btn-primary" onClick={again}>{t("Try again")}</button>
+            <button className="btn-secondary" onClick={onClose}>{t("Close")}</button>
+          </div>
+        </div>
       ) : reason ? (
         <div className="grid place-items-center gap-2 py-4 text-center" data-testid="checkin-result">
-          <XCircle size={56} className="text-red-500" />
+          {reason === "too_far" || reason === "rough_location" ? <MapPin size={56} className="text-red-500" /> : <XCircle size={56} className="text-red-500" />}
           <div className="text-lg font-semibold">
-            {reason === "wrong" ? t("That code didn't work") : reason === "slow_down" ? t("Too many wrong codes") : t("No check-in is open for your classes")}
+            {reason === "wrong" ? t("That code didn't work") : reason === "slow_down" ? t("Too many wrong codes")
+              : reason === "too_far" ? t("You're too far from the class")
+              : reason === "rough_location" ? t("Your location isn't precise enough")
+              : t("No check-in is open for your classes")}
           </div>
           <p className="max-w-sm text-sm text-slate-500">
             {reason === "wrong" ? t("Codes change every 20 seconds. Scan the QR on the screen again.")
               : reason === "slow_down" ? t("Wait a few minutes, then scan again.")
+              : reason === "too_far" && result && !result.ok && "distance" in result ? t("Your phone says you're about {n} m away. Check in from the classroom.", { n: result.distance })
+              : reason === "rough_location" ? t("Turn on precise location (GPS) for your browser, then try again.")
               : t("Your instructor opens the check-in in class. Scan once the QR is on the screen.")}
           </p>
           <div className="mt-3 flex gap-2">
@@ -326,10 +421,11 @@ function CheckInDialog({ code, onClose }: { code?: string; onClose: () => void }
       ) : (
         <div className="space-y-4">
           {code ? (
-            <p className="py-6 text-center text-slate-500">{busy ? t("Checking you in…") : ""}</p>
+            <p className="py-6 text-center text-slate-500">{busy ? (locating ? t("Checking your location…") : t("Checking you in…")) : ""}</p>
           ) : (
             <>
               <Scanner onScan={scanned} paused={busy} />
+              {locating && <p className="flex items-center justify-center gap-1 text-sm text-brand-600"><MapPin size={14} />{t("Checking your location…")}</p>}
               <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (codeFrom(typed)) void send(typed); else setError(t("Enter the 6-digit code shown under the QR.")); }}>
                 <input className="input min-w-0 flex-1 text-center font-mono text-lg tracking-[0.3em]" inputMode="numeric" autoComplete="one-time-code" maxLength={7}
                   placeholder="123 456" value={typed} onChange={(e) => setTyped(e.target.value.replace(/[^\d ]/g, ""))} aria-label={t("Or type the code")} dir="ltr" />

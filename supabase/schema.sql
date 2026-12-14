@@ -1450,6 +1450,16 @@ create table if not exists public.qr_sessions (
   closed_at timestamptz
 );
 create index if not exists qr_sessions_open on public.qr_sessions (center_id, group_id) where closed_at is null;
+-- Location check (optional): where the instructor was when they opened the QR,
+-- and how close students must be. Students' own locations are never stored.
+alter table public.qr_sessions add column if not exists lat double precision;
+alter table public.qr_sessions add column if not exists lng double precision;
+alter table public.qr_sessions add column if not exists radius int;
+alter table public.qr_sessions add column if not exists far_tries int not null default 0;
+alter table public.qr_sessions drop constraint if exists qr_sessions_location;
+alter table public.qr_sessions add constraint qr_sessions_location check (
+  (lat is null and lng is null and radius is null)
+  or (lat between -90 and 90 and lng between -180 and 180 and radius between 20 and 1000));
 
 -- Wrong codes, so guessing can be slowed down.
 create table if not exists public.qr_attempts (
@@ -1476,12 +1486,20 @@ language sql immutable set search_path = '' as $$
   select lpad(((('x' || lpad(substr(md5(secret || ':' || w), 1, 12), 16, '0'))::bit(64)::bigint) % 1000000)::text, 6, '0')
 $$;
 
+-- Distance in metres between two points (haversine).
+create or replace function public.cc_qr_distance(lat1 double precision, lng1 double precision, lat2 double precision, lng2 double precision)
+returns double precision language sql immutable set search_path = '' as $$
+  select 2 * 6371000 * asin(sqrt(
+    power(sin(radians(lat2 - lat1) / 2), 2) + cos(radians(lat1)) * cos(radians(lat2)) * power(sin(radians(lng2 - lng1) / 2), 2)))
+$$;
+
 -- What the instructor's QR screen shows: the current code, when it changes,
 -- and who has checked in so far.
 create or replace function public.cc_qr_json(q public.qr_sessions) returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
     'id', q.id, 'groupId', q.group_id, 'date', q.date, 'sessionId', q.session_id, 'lateAfter', q.late_after,
+    'radius', q.radius, 'farTries', q.far_tries,
     'openedAt', to_char(q.opened_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
     'closed', q.closed_at is not null or now() > public.cc_qr_open_until(q),
     'code', case when q.closed_at is null and now() <= public.cc_qr_open_until(q)
@@ -1494,8 +1512,11 @@ $$;
 
 -- An instructor starts (or goes back to) the QR check-in for a group's class.
 -- p_date is the class's date on the instructor's device: today, give or take
--- a day for time zones.
-create or replace function public.cc_qr_open(p_group text, p_date date, p_late_after int) returns jsonb
+-- a day for time zones. With a location (where the instructor is) and a
+-- radius in metres, students must be that close to check in.
+drop function if exists public.cc_qr_open(text, date, int);
+create or replace function public.cc_qr_open(p_group text, p_date date, p_late_after int,
+  p_lat double precision default null, p_lng double precision default null, p_radius int default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   m public.memberships := public.cc_me_instructor();
@@ -1508,6 +1529,10 @@ begin
   end if;
   if p_date is null or abs(p_date - current_date) > 1 then raise exception 'CC_INVALID: date'; end if;
   if p_late_after is null or p_late_after not between 0 and 240 then raise exception 'CC_INVALID: late after'; end if;
+  if not coalesce((p_lat is null and p_lng is null and p_radius is null)
+          or (p_lat between -90 and 90 and p_lng between -180 and 180 and p_radius between 20 and 1000), false) then
+    raise exception 'CC_INVALID: location';
+  end if;
   delete from public.qr_sessions where opened_at < now() - interval '2 days';
   delete from public.qr_attempts where at < now() - interval '1 day';
 
@@ -1523,9 +1548,9 @@ begin
     insert into public.records (center_id, collection, id, data) values (m.center_id, 'sessions', sid,
       jsonb_build_object('id', sid, 'groupId', p_group, 'date', p_date::text, 'marks', '{}'::jsonb));
   end if;
-  insert into public.qr_sessions (id, center_id, group_id, date, session_id, secret, instructor_id, late_after)
+  insert into public.qr_sessions (id, center_id, group_id, date, session_id, secret, instructor_id, late_after, lat, lng, radius)
     values ('qr_' || substr(md5(gen_random_uuid()::text), 1, 16), m.center_id, p_group, p_date, sid,
-            md5(gen_random_uuid()::text || clock_timestamp()::text), m.record_id, p_late_after)
+            md5(gen_random_uuid()::text || clock_timestamp()::text), m.record_id, p_late_after, p_lat, p_lng, p_radius)
     returning * into q;
   return public.cc_qr_json(q);
 end $$;
@@ -1568,9 +1593,15 @@ begin
   return public.cc_qr_json(q);
 end $$;
 
--- A student checks in with the code from the QR. Answers {ok, mark, already,
--- groupId, date} or {ok: false, reason: wrong | slow_down | not_open}.
-create or replace function public.cc_qr_checkin(p_code text) returns jsonb
+-- A student checks in with the code from the QR, and their location when the
+-- QR asks for one (p_acc: how precise it is, in metres). Answers {ok, mark,
+-- already, groupId, date} or {ok: false, reason: wrong | slow_down | not_open
+-- | need_location | rough_location | too_far, distance?}.
+-- With a location check, a code stays good a little longer (80 s instead of
+-- 40 s), since getting the phone's location can take a while.
+drop function if exists public.cc_qr_checkin(text);
+create or replace function public.cc_qr_checkin(p_code text, p_lat double precision default null,
+  p_lng double precision default null, p_acc double precision default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   m public.memberships;
@@ -1580,6 +1611,7 @@ declare
   cur text;
   mark text;
   any_open boolean;
+  dist double precision;
 begin
   select * into m from public.memberships where user_id = auth.uid() and kind = 'student';
   if not found then raise exception 'CC_FORBIDDEN: only students check in'; end if;
@@ -1599,7 +1631,10 @@ begin
     and now() <= public.cc_qr_open_until(s)
     and exists (select 1 from public.records e where e.center_id = s.center_id and e.collection = 'enrollments'
                 and e.group_id = s.group_id and e.student_id = m.record_id and e.data ->> 'status' = 'active')
-    and length(code) = 6 and code in (public.cc_qr_code(s.secret, w), public.cc_qr_code(s.secret, w - 1))
+    and length(code) = 6
+    and (code in (public.cc_qr_code(s.secret, w), public.cc_qr_code(s.secret, w - 1))
+         or (s.radius is not null and p_lat is not null
+             and code in (public.cc_qr_code(s.secret, w - 2), public.cc_qr_code(s.secret, w - 3))))
     limit 1;
   if not found then
     insert into public.qr_attempts (user_id) values (auth.uid());
@@ -1611,6 +1646,20 @@ begin
   if cur in ('present', 'late') then
     return jsonb_build_object('ok', true, 'already', true, 'mark', cur, 'groupId', q.group_id, 'date', q.date);
   end if;
+  if q.radius is not null then
+    if p_lat is null or p_lng is null or not coalesce(p_lat between -90 and 90 and p_lng between -180 and 180, false) then
+      return jsonb_build_object('ok', false, 'reason', 'need_location');
+    end if;
+    if p_acc is null or p_acc < 0 or p_acc > 1000 then
+      return jsonb_build_object('ok', false, 'reason', 'rough_location');
+    end if;
+    dist := public.cc_qr_distance(q.lat, q.lng, p_lat, p_lng);
+    -- Allow for GPS error, but never more than the radius again.
+    if dist > q.radius + least(p_acc, q.radius) then
+      update public.qr_sessions set far_tries = far_tries + 1 where id = q.id;
+      return jsonb_build_object('ok', false, 'reason', 'too_far', 'distance', round(dist));
+    end if;
+  end if;
   mark := case when now() > q.opened_at + make_interval(mins => q.late_after) and q.late_after > 0 then 'late' else 'present' end;
   update public.records set data = jsonb_set(data, array['marks', m.record_id], to_jsonb(mark))
     where center_id = q.center_id and collection = 'sessions' and id = q.session_id;
@@ -1621,11 +1670,12 @@ revoke all on function public.cc_qr_open_until(public.qr_sessions) from public, 
 revoke all on function public.cc_qr_window(timestamptz) from public, anon, authenticated;
 revoke all on function public.cc_qr_code(text, bigint) from public, anon, authenticated;
 revoke all on function public.cc_qr_json(public.qr_sessions) from public, anon, authenticated;
-revoke all on function public.cc_qr_open(text, date, int) from public, anon;
+revoke all on function public.cc_qr_distance(double precision, double precision, double precision, double precision) from public, anon, authenticated;
+revoke all on function public.cc_qr_open(text, date, int, double precision, double precision, int) from public, anon;
 revoke all on function public.cc_qr_state(text) from public, anon;
 revoke all on function public.cc_qr_close(text, boolean) from public, anon;
-revoke all on function public.cc_qr_checkin(text) from public, anon;
-grant execute on function public.cc_qr_open(text, date, int) to authenticated;
+revoke all on function public.cc_qr_checkin(text, double precision, double precision, double precision) from public, anon;
+grant execute on function public.cc_qr_open(text, date, int, double precision, double precision, int) to authenticated;
 grant execute on function public.cc_qr_state(text) to authenticated;
 grant execute on function public.cc_qr_close(text, boolean) to authenticated;
-grant execute on function public.cc_qr_checkin(text) to authenticated;
+grant execute on function public.cc_qr_checkin(text, double precision, double precision, double precision) to authenticated;
