@@ -4,7 +4,7 @@
 // without them the app runs as a demo only.
 
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
-import type { Billing, Center, Db, FileRef, InstaPaySettings, Material, PlanId, Platform, User } from "./types";
+import type { Billing, Center, Db, FileRef, InstaPaySettings, Material, PlanId, Platform, User, QrState, CheckInResult } from "./types";
 import { emptyDb } from "./seed";
 
 const URL_ = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? "";
@@ -276,6 +276,29 @@ export async function submitAssignment(materialId: string, files: FileRef[], not
 }
 
 /** A student reports an InstaPay transfer (checked by cc_submit_payment). */
+// ---------------------------------------------------------------- QR attendance
+
+export async function qrOpen(groupId: string, date: string, lateAfter: number): Promise<QrState> {
+  const { data, error } = await client().rpc("cc_qr_open", { p_group: groupId, p_date: date, p_late_after: lateAfter });
+  if (error) throw error;
+  return data as QrState;
+}
+export async function qrState(id: string): Promise<QrState> {
+  const { data, error } = await client().rpc("cc_qr_state", { p_id: id });
+  if (error) throw error;
+  return data as QrState;
+}
+export async function qrClose(id: string, markAbsent: boolean): Promise<QrState> {
+  const { data, error } = await client().rpc("cc_qr_close", { p_id: id, p_mark_absent: markAbsent });
+  if (error) throw error;
+  return data as QrState;
+}
+export async function qrCheckIn(code: string): Promise<CheckInResult> {
+  const { data, error } = await client().rpc("cc_qr_checkin", { p_code: code });
+  if (error) throw error;
+  return data as CheckInResult;
+}
+
 export async function submitPayment(r: { enrollmentId: string; amount: number; reference: string; senderName: string; paidAt: string }): Promise<string | null> {
   const { error } = await client().rpc("cc_submit_payment", {
     p_enrollment: r.enrollmentId, p_amount: r.amount, p_reference: r.reference, p_sender: r.senderName, p_paid_at: r.paidAt,

@@ -6,6 +6,7 @@ import { useI18n } from "../../lib/i18n";
 import { assignmentsToDo, attendanceFor, installmentsForEnrollment, materialAccess, materialsForGroup, studentEnrollments, studentTotals, upcomingClasses } from "../../lib/logic";
 import { addDays, fromISO, today } from "../../lib/dates";
 import { StatCard, Tabs, Badge, Empty } from "../../components/ui";
+import { CheckInButton, useCheckInFromLink } from "../../components/QrAttendance";
 import { ScheduleChips, InstallmentBadge, ActiveBadge } from "../../components/bits";
 import { LangButton, ThemeButton } from "../../components/Layout";
 import { InstallButton } from "../../components/Install";
@@ -22,6 +23,7 @@ export default function Portal() {
   const { t, money, date, num, setLang, time, weekday } = useI18n();
   const [tab, setTab] = useState<Tab>("material");
   const [paying, setPaying] = useState(false);
+  const checkInFromLink = useCheckInFromLink();
 
   // First visit opens in the center's default language.
   useEffect(() => {
@@ -70,8 +72,14 @@ export default function Portal() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-        <h1 className="text-2xl font-bold sm:text-3xl">{t("Hello, {name}", { name: s.name.split(" ")[0] })}</h1>
-        <p className="mt-1 text-slate-500">{t("Your learning at {center}", { center: db.center.name })}</p>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold sm:text-3xl">{t("Hello, {name}", { name: s.name.split(" ")[0] })}</h1>
+            <p className="mt-1 text-slate-500">{t("Your learning at {center}", { center: db.center.name })}</p>
+          </div>
+          {enrolls.length > 0 && <CheckInButton className="w-full sm:w-auto" />}
+        </div>
+        {checkInFromLink}
 
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="learning-stats">
           <StatCard label={t("My courses")} value={num(enrolls.length)} icon={<BookOpen size={20} />} tone="indigo"

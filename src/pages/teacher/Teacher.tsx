@@ -7,6 +7,7 @@ import { Empty, Tabs } from "../../components/ui";
 import { LangButton, ThemeButton } from "../../components/Layout";
 import { InstallButton } from "../../components/Install";
 import { TeacherCourse } from "../../components/Materials";
+import { TeacherAttendance } from "../../components/QrAttendance";
 
 /** What an instructor sees after signing in: their courses and what they've posted. */
 export default function Teacher() {
@@ -45,6 +46,7 @@ export default function Teacher() {
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
         <h1 className="text-2xl font-bold sm:text-3xl">{t("Hello, {name}", { name: (me?.name ?? "").split(" ")[0] })}</h1>
         <p className="mt-1 text-slate-500">{t("Post material and assignments for your courses, and grade what students hand in.")}</p>
+        {groups.length > 0 && <TeacherAttendance groups={groups} />}
         <div className="card mt-6">
           {courses.length ? (
             <>

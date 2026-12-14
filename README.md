@@ -45,6 +45,12 @@ newest version.
   course, each with its own weekly schedule, room, capacity and dates.
 - **Attendance:** pick a group and date, mark each student present, late or
   absent, and review history and attendance % per student.
+- **QR attendance:** an instructor opens a QR for today's class from their
+  page. Students scan it from the student portal (or with their phone's camera,
+  or type the 6-digit code) and are marked present, or late after a time the
+  instructor picks. The code changes every 20 seconds, so a photo of it soon
+  stops working. Finishing marks everyone else absent, and it all lands in the
+  group's normal attendance.
 - **Payments:** cash, InstaPay, card, bank transfer or mobile wallet, full or partial.
   Shows the agreed price, already paid and remaining balance, and blocks
   overpayment. Each payment gets a receipt number that is never reused.
