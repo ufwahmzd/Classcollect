@@ -48,6 +48,15 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     document.documentElement.classList.toggle("dark", dark);
   }, [dark]);
 
+  // Follow the device's light/dark setting live, until a theme is picked here.
+  useEffect(() => {
+    const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
+    if (!mq) return;
+    const on = (e: MediaQueryListEvent) => { if (!localStorage.getItem(THEME_KEY)) setDarkState(e.matches); };
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+
   const value = useMemo<I18n>(() => {
     const locale = lang === "ar" ? "ar-EG" : "en-GB";
     const nf0 = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });

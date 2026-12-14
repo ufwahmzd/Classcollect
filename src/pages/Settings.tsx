@@ -51,7 +51,7 @@ function CenterSettings() {
   };
   return (
     <div className="max-w-2xl space-y-4">
-      <Field label={t("Center name")} required><input className="input" value={f.name} onChange={(e) => { setF({ ...f, name: e.target.value }); setSaved(false); }} /></Field>
+      <Field label={t("Center name")} required><input className="input" dir="auto" maxLength={200} value={f.name} onChange={(e) => { setF({ ...f, name: e.target.value }); setSaved(false); }} /></Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("Address")}><input className="input" value={f.address} onChange={(e) => { setF({ ...f, address: e.target.value }); setSaved(false); }} /></Field>
         <Field label={t("Phone")}><input className="input" dir="ltr" value={f.phone} onChange={(e) => { setF({ ...f, phone: e.target.value }); setSaved(false); }} /></Field>
@@ -230,7 +230,7 @@ function InviteStaff({ onClose }: { onClose: () => void }) {
     <Modal open onClose={onClose} title={t("Invite staff")}
       footer={<><button className="btn-secondary" onClick={onClose}>{t("Cancel")}</button><button className="btn-primary" onClick={save}>{t("Send invitation")}</button></>}>
       <div className="space-y-4">
-        <Field label={t("Full name")} required><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        <Field label={t("Full name")} required><input className="input" dir="auto" maxLength={200} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <Field label={t("Email")} required><input className="input" dir="ltr" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
         <Field label={t("Role")} hint={t(ROLE_HELP[f.role])}>
           <select className="input" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>

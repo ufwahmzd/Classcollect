@@ -517,7 +517,7 @@ export function MaterialFilters({ kind, setKind, courses, course, setCourse }: {
       {chip("assignment", t("Assignments"), ClipboardList)}
       {chip("test", t("Tests"), ListChecks)}
       {courses && setCourse && (
-        <select className="input ms-auto w-auto min-w-[12rem]" aria-label={t("Course")} value={course} onChange={(e) => setCourse(e.target.value)}>
+        <select className="input w-full min-w-0 sm:ms-auto sm:w-auto sm:min-w-[12rem]" aria-label={t("Course")} value={course} onChange={(e) => setCourse(e.target.value)}>
           <option value="all">{t("All courses")}</option>
           {courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>

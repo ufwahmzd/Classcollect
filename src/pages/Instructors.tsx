@@ -101,7 +101,7 @@ function InstructorDialog({ instructor, onClose }: { instructor?: Instructor; on
     <Modal open onClose={onClose} title={t(instructor ? "Edit instructor" : "Add instructor")}
       footer={<><button className="btn-secondary" onClick={onClose}>{t("Cancel")}</button><button className="btn-primary" onClick={save}>{t("Save")}</button></>}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={t("Full name")} required className="sm:col-span-2"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        <Field label={t("Full name")} required className="sm:col-span-2"><input className="input" dir="auto" maxLength={200} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <Field label={t("Phone")}><input className="input" dir="ltr" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
         <Field label={t("Email")} hint={instructor?.portal === "active" ? t("Used to sign in, so it can't be changed.") : undefined}><input className="input" dir="ltr" type="email" disabled={instructor?.portal === "active"} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
         <Field label={t("Commission type")}>

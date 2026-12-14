@@ -40,11 +40,11 @@ export default function CreateCenter() {
       <form onSubmit={submit} className="mt-8 space-y-5">
         <label className="block">
           <span className="label">{t("Center name")}<span className="text-red-500"> *</span></span>
-          <input className="input py-2.5" dir="auto" autoComplete="organization" required {...field("centerName")} />
+          <input className="input py-2.5" dir="auto" autoComplete="organization" maxLength={200} required {...field("centerName")} />
         </label>
         <label className="block">
           <span className="label">{t("Your name")}<span className="text-red-500"> *</span></span>
-          <input className="input py-2.5" dir="auto" autoComplete="name" required {...field("name")} />
+          <input className="input py-2.5" dir="auto" autoComplete="name" maxLength={200} required {...field("name")} />
         </label>
         <label className="block">
           <span className="label">{t("Email")}<span className="text-red-500"> *</span></span>
