@@ -43,7 +43,7 @@ export default function ReceiptPage() {
         </div>
       </div>
 
-      <article className="mx-auto max-w-2xl bg-white p-8 text-slate-900 shadow-sm sm:p-12 print:max-w-none print:p-0 print:shadow-none">
+      <article className="paper mx-auto max-w-2xl bg-white p-8 text-slate-900 shadow-sm sm:p-12 print:max-w-none print:p-0 print:shadow-none">
         <header className="flex flex-wrap items-start justify-between gap-6 border-b-2 border-brand-600 pb-5">
           <div className="flex items-center gap-4">
             <div className="grid size-14 place-items-center rounded-xl bg-brand-600 text-2xl font-bold text-white">{db.center.name.charAt(0)}</div>

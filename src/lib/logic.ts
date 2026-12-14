@@ -1,8 +1,8 @@
 // Business rules computed from the raw records. Nothing here is stored, so the
 // numbers on every screen always agree with each other.
 
-import type { AttendanceMark, Center, Db, Enrollment, Installment, Material, PlanId } from "./types";
-import { addDays, addMonths, daysBetween, fromISO, today } from "./dates";
+import type { AttendanceMark, Center, Db, Enrollment, Installment, Material, PlanId, ReportSummary, Shift, Student } from "./types";
+import { addDays, addMonths, daysBetween, fromISO, monthKey, today } from "./dates";
 
 export const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -208,6 +208,14 @@ export function instructorGroups(db: Db, instructorId: string) {
     || (g.instructorId === null && db.courses.find((c) => c.id === g.courseId)?.instructorId === instructorId));
 }
 
+/** Courses an instructor teaches: ones they lead, and the courses of their groups. */
+export function teacherCourses(db: Db, instructorId: string) {
+  const groups = instructorGroups(db, instructorId);
+  const ids = [...new Set([...db.courses.filter((c) => c.instructorId === instructorId).map((c) => c.id), ...groups.map((g) => g.courseId)])];
+  return ids.map((id) => db.courses.find((c) => c.id === id)).filter((c) => !!c)
+    .map((c) => ({ course: c, leads: c.instructorId === instructorId, groups: groups.filter((g) => g.courseId === c.id) }));
+}
+
 /** Students currently in the groups a material is meant for. */
 export function materialAudience(db: Db, m: Material) {
   const groups = db.groups.filter((g) => g.courseId === m.courseId && (m.groupId === null || g.id === m.groupId)).map((g) => g.id);
@@ -271,6 +279,114 @@ export function attendanceRateSince(db: Db, since: string): number | null {
 /** Answers handed in that haven't been graded yet. */
 export function answersToGrade(db: Db): number {
   return db.submissions.filter((s) => !s.gradedAt).length;
+}
+
+// ---------------------------------------------------------------- instructor tools
+
+export interface TeacherStudent {
+  student: Student;
+  enrollments: Enrollment[];
+  /** Attendance in the instructor's groups. */
+  attendance: ReturnType<typeof attendanceFor>;
+  handedIn: number;
+  assignments: number;
+  /** Average of graded assignments and tests, as a percentage. */
+  average: number | null;
+}
+
+/** The students in an instructor's groups, with how they're doing there. */
+export function teacherStudents(db: Db, instructorId: string): TeacherStudent[] {
+  const groups = instructorGroups(db, instructorId).map((g) => g.id);
+  const byStudent = new Map<string, Enrollment[]>();
+  for (const e of db.enrollments) {
+    if (!groups.includes(e.groupId) || e.status === "withdrawn") continue;
+    byStudent.set(e.studentId, [...(byStudent.get(e.studentId) ?? []), e]);
+  }
+  const out: TeacherStudent[] = [];
+  for (const [sid, ens] of byStudent) {
+    const student = db.students.find((s) => s.id === sid);
+    if (!student) continue;
+    let present = 0, late = 0, absent = 0;
+    for (const e of ens) {
+      const a = attendanceFor(db, sid, e.groupId);
+      present += a.present; late += a.late; absent += a.absent;
+    }
+    const total = present + late + absent;
+    const mats = [...new Map(ens.flatMap((e) => materialsForGroup(db, e.groupId)).map((m) => [m.id, m])).values()];
+    const assignments = mats.filter((m) => m.kind === "assignment");
+    const subs = db.submissions.filter((s) => s.studentId === sid);
+    const handedIn = assignments.filter((m) => subs.some((s) => s.materialId === m.id)).length;
+    const scored = mats.filter((m) => m.kind !== "material" && m.maxScore)
+      .map((m) => ({ m, s: subs.find((s) => s.materialId === m.id) }))
+      .filter((x) => x.s?.score !== undefined);
+    const average = scored.length ? scored.reduce((n, x) => n + (x.s!.score! / x.m.maxScore!) * 100, 0) / scored.length : null;
+    out.push({ student, enrollments: ens, attendance: { present, late, absent, total, rate: total ? ((present + late) / total) * 100 : null },
+      handedIn, assignments: assignments.length, average });
+  }
+  return out.sort((a, b) => a.student.name.localeCompare(b.student.name));
+}
+
+/** The figures for a student's monthly report, from the instructor's groups. */
+export function monthSummary(db: Db, studentId: string, month: string, groupIds: string[], asOf = today()): ReportSummary {
+  const ens = db.enrollments.filter((e) => e.studentId === studentId && groupIds.includes(e.groupId));
+  const groups = ens.map((e) => e.groupId);
+  const attendance = { present: 0, late: 0, absent: 0 };
+  for (const s of db.sessions) {
+    if (!groups.includes(s.groupId) || monthKey(s.date) !== month) continue;
+    const m = s.marks[studentId];
+    if (m) attendance[m]++;
+  }
+  const mats = [...new Map(groups.flatMap((g) => materialsForGroup(db, g)).map((m) => [m.id, m])).values()];
+  const course = (m: Material) => db.courses.find((c) => c.id === m.courseId)?.name ?? "";
+  const when = (m: Material) => m.dueDate ?? m.createdAt.slice(0, 10);
+  const sub = (m: Material) => db.submissions.find((s) => s.materialId === m.id && s.studentId === studentId);
+  const inMonth = mats.filter((m) => monthKey(when(m)) === month).sort((a, b) => when(a).localeCompare(when(b)));
+  const assignments: ReportSummary["assignments"] = [];
+  for (const m of inMonth.filter((x) => x.kind === "assignment")) {
+    const s = sub(m);
+    const status = s?.gradedAt ? "graded" : s ? "handed" : "missing";
+    // An assignment not yet due and not handed in isn't missing yet.
+    if (!s && m.dueDate && m.dueDate >= asOf) continue;
+    assignments.push({ title: m.title, course: course(m), due: m.dueDate, score: s?.score ?? null, max: m.maxScore ?? 0, status });
+  }
+  const tests = inMonth.filter((x) => x.kind === "test")
+    .map((m) => ({ title: m.title, course: course(m), date: m.dueDate, score: sub(m)?.score ?? null, max: m.maxScore ?? 0 }));
+  return { attendance, assignments, tests };
+}
+
+/** Overall percentage across scored work in a summary (null if nothing scored). */
+export function summaryAverage(s: ReportSummary): number | null {
+  const all = [...s.assignments, ...s.tests].filter((x) => x.score !== null && x.max > 0);
+  return all.length ? all.reduce((n, x) => n + (x.score! / x.max) * 100, 0) / all.length : null;
+}
+
+/** The local month (YYYY-MM) a time falls in. */
+export function monthOfTime(iso: string): string {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** Minutes worked in a shift (an open shift counts up to now). */
+export function shiftMinutes(s: Shift, now = Date.now()): number {
+  const end = s.end ? Date.parse(s.end) : now;
+  return Math.max(0, Math.round((end - Date.parse(s.start)) / 60000));
+}
+
+/** An instructor's shifts in a month, newest first, and the minutes worked. */
+export function monthShifts(db: Db, instructorId: string, month: string, now = Date.now()) {
+  const shifts = db.shifts.filter((s) => s.instructorId === instructorId && monthOfTime(s.start) === month)
+    .sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
+  return { shifts, minutes: shifts.reduce((n, s) => n + shiftMinutes(s, now), 0) };
+}
+
+export function openShift(db: Db, instructorId: string): Shift | undefined {
+  return db.shifts.find((s) => s.instructorId === instructorId && s.end === null);
+}
+
+/** "3 h 20 min" style. */
+export function hoursText(min: number, t: (s: string, v?: Record<string, string | number>) => string): string {
+  const h = Math.floor(min / 60), m = min % 60;
+  return h ? (m ? t("{h} h {m} min", { h, m }) : t("{h} h", { h })) : t("{m} min", { m });
 }
 
 /** A student's assignments they can open and haven't handed in, soonest due first. */

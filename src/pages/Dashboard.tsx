@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Users, BookOpen, Wallet, AlertCircle, Plus, ArrowDownRight, ArrowUpRight, CalendarCheck, CalendarDays, ClipboardList } from "lucide-react";
+import { Users, Wallet, AlertCircle, Plus, ArrowDownRight, ArrowUpRight, CalendarCheck, CalendarDays, ClipboardList } from "lucide-react";
 import { useDb } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import { addDays, addMonths, fromISO, monthKey, today } from "../lib/dates";
@@ -9,6 +9,7 @@ import { PLAN_NAME } from "../components/Subscription";
 import { PageHeader, StatCard, Badge } from "../components/ui";
 import { BarChart } from "../components/bits";
 import { PaymentDialog, StudentDialog, METHOD_LABEL } from "../components/dialogs";
+import { KIND_ICON, KIND_TONE } from "../components/Materials";
 
 export default function Dashboard() {
   const db = useDb();
@@ -128,8 +129,8 @@ export default function Dashboard() {
                 const answers = db.submissions.filter((x) => x.materialId === m.id).length;
                 return (
                   <li key={m.id} className="flex items-center gap-3 border-b border-slate-100 px-5 py-3 last:border-0 dark:border-slate-800">
-                    <div className={`grid size-9 shrink-0 place-items-center rounded-lg ${m.kind === "assignment" ? "bg-amber-50 text-amber-600 dark:bg-amber-500/10" : "bg-brand-50 text-brand-600 dark:bg-brand-500/10"}`}>
-                      {m.kind === "assignment" ? <ClipboardList size={17} /> : <BookOpen size={17} />}
+                    <div className={`grid size-9 shrink-0 place-items-center rounded-lg ${KIND_TONE[m.kind]}`}>
+                      {(() => { const I = KIND_ICON[m.kind]; return <I size={17} />; })()}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium" dir="auto">{m.title}</div>
@@ -137,6 +138,8 @@ export default function Dashboard() {
                     </div>
                     {m.kind === "assignment"
                       ? <span className="shrink-0 text-xs text-slate-500">{m.dueDate ? t("Due {d}", { d: date(m.dueDate) }) : ""}{m.dueDate ? " · " : ""}{t("{n} handed in", { n: num(answers) })}</span>
+                      : m.kind === "test"
+                      ? <span className="shrink-0 text-xs text-slate-500">{t("Test")}{m.dueDate ? ` · ${date(m.dueDate)}` : ""}</span>
                       : <span className="shrink-0 text-xs text-slate-500">{t("{n} files", { n: num(m.files.length) })}</span>}
                   </li>
                 );

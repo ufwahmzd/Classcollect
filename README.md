@@ -114,11 +114,30 @@ reason.
 > automatically, so a person at the center confirms each one. The server
 > stops the same reference being used twice and payments above what's owed.
 
-**For instructors:** an instructor page with their courses. They post
-**material** (files, a link, notes) and **assignments** (due date, maximum
-score) for the whole course or one group, see who handed in, download the
-answers, and give a score and feedback. Instructors never see fees or
-payments.
+**For instructors:** their own side menu with these pages:
+
+- **Today:** clock in/out, classes today, students, answers to grade, QR
+  attendance, upcoming classes and their courses.
+- **My courses:** post **material** (files, a link, notes), **assignments**
+  (due date, maximum score) and **tests** (date, maximum score) for the whole
+  course or one group. They see who handed in, grade answers with feedback,
+  and enter each student's test score.
+- **My students:** everyone in their groups with attendance, assignments
+  handed in and average grade, and a page per student.
+- **Monthly reports:** a report per student per month. Attendance,
+  assignments and test scores are filled in; the instructor adds a comment,
+  saves a draft or shares it, and can print it or save it as PDF. Students
+  see shared reports in their portal; staff see all of them on the student's
+  profile (owners and admins can delete one).
+- **Time clock:** clock in and out (the server stamps the time) and see
+  shifts and hours per month. Staff see each instructor's hours on
+  **Instructors**; owners and admins can correct a shift. A shift left open
+  over 16 hours is closed automatically at the next clock-in.
+
+An instructor can teach several courses: they lead a course (Courses →
+instructor) or teach single groups of other courses (the group's
+instructor). Instructors never see fees, payments or students' contact
+details.
 
 **Course material and assignments** (Course material tab in the student
 portal):

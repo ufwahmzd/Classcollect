@@ -4,7 +4,7 @@
 // without them the app runs as a demo only.
 
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
-import type { Billing, Center, Db, FileRef, InstaPaySettings, Material, PlanId, Platform, User, QrState, CheckInResult, Spot } from "./types";
+import type { Billing, Center, Db, FileRef, InstaPaySettings, Material, PlanId, Platform, User, QrState, CheckInResult, Spot, ReportSummary } from "./types";
 import { emptyDb } from "./seed";
 
 const URL_ = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? "";
@@ -34,7 +34,7 @@ function appUrl() {
 // saving: installments and payments look up their enrollment's student.
 // paymentRequests comes after payments: approving one needs its payment saved first.
 // submissions come after materials (each answer belongs to a post).
-const COLLECTIONS = ["staff", "instructors", "courses", "groups", "students", "enrollments", "installments", "payments", "sessions", "expenses", "paymentRequests", "materials", "submissions"] as const;
+const COLLECTIONS = ["staff", "instructors", "courses", "groups", "students", "enrollments", "installments", "payments", "sessions", "expenses", "paymentRequests", "materials", "submissions", "shifts", "reports"] as const;
 type Collection = (typeof COLLECTIONS)[number];
 type Row = { id: string };
 
@@ -115,6 +115,12 @@ const AUTH_ERRORS: [RegExp, string][] = [
   [/only an owner can pay/i, "Only an owner can pay for the subscription."],
   [/ClassCollect admins only/i, "Only ClassCollect admins can do this."],
   [/at least one owner/i, "A center needs at least one owner."],
+  [/already clocked in/i, "You're already clocked in. Your screen has been refreshed."],
+  [/not clocked in/i, "You aren't clocked in. Your screen has been refreshed."],
+  [/shift is too long/i, "This shift is longer than 24 hours. Ask your center to correct it."],
+  [/is not in this class/i, "One of these students isn't in this class any more. Your screen has been refreshed."],
+  [/not your student/i, "This student isn't in any of your groups."],
+  [/CC_INVALID: score/i, "Enter a score between 0 and the maximum."],
   [/CC_FORBIDDEN|row-level security|permission denied/i, "Your role doesn't allow this change. Your screen has been refreshed."],
   [/CC_INVALID/i, "The server refused this change because some details aren't valid. Your screen has been refreshed."],
 ];
@@ -272,6 +278,21 @@ export async function gradeSubmission(id: string, score: number | null, feedback
 
 export async function submitAssignment(materialId: string, files: FileRef[], note: string): Promise<void> {
   const { error } = await client().rpc("cc_submit_assignment", { p_material: materialId, p_files: files, p_note: note });
+  if (error) throw error;
+}
+
+export async function clock(pIn: boolean): Promise<void> {
+  const { error } = await client().rpc("cc_clock", { p_in: pIn });
+  if (error) throw error;
+}
+
+export async function saveScores(materialId: string, scores: Record<string, number | null>): Promise<void> {
+  const { error } = await client().rpc("cc_save_scores", { p_material: materialId, p_scores: scores });
+  if (error) throw error;
+}
+
+export async function saveReport(p: { studentId: string; month: string; comment: string; published: boolean; summary: ReportSummary }): Promise<void> {
+  const { error } = await client().rpc("cc_save_report", { p });
   if (error) throw error;
 }
 

@@ -14,6 +14,8 @@ export function canWrite(role: Role | undefined, col: Collection, op: Op): boole
     case "admin":
       // Course material is posted by instructors; owners and admins can take it down.
       if (col === "materials" || col === "submissions") return op === "delete";
+      // Monthly reports are written by instructors; owners and admins can take them down.
+      if (col === "reports") return op === "delete";
       return true;
     case "accountant":
       return ["payments", "installments", "expenses", "instructors"].includes(col) || (col === "paymentRequests" && op === "update");

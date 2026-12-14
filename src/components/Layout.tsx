@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   LayoutGrid, Users, BookOpen, CalendarCheck, Wallet, CalendarClock, Receipt, BarChart3,
-  GraduationCap, Settings, LogOut, Menu, X, Languages, Moon, Sun, Loader2, CloudCheck, ShieldCheck, Library,
+  GraduationCap, Settings, LogOut, Menu, X, Languages, Moon, Sun, Loader2, CloudCheck, ShieldCheck, Library, type LucideIcon,
 } from "lucide-react";
 import { useDb, useUser, signOut, useAppState, dismissSyncError, usePlatform } from "../lib/store";
 import { effectivePlan } from "../lib/logic";
@@ -75,31 +75,33 @@ function SyncStatus() {
   );
 }
 
-export function Layout() {
-  const db = useDb();
-  const user = useUser();
+export interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: ReactNode }
+export interface NavGroup { section: string; items: NavItem[] }
+
+/**
+ * The app frame: a side menu (a drawer on phones), a top bar and the page.
+ * Staff and instructors each pass their own menu.
+ */
+export function Shell({ title, subtitle, groups, footer, person }: {
+  title: string; subtitle: string; groups: NavGroup[]; footer?: ReactNode;
+  person?: { name: string; sub: string };
+}) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
 
-  const me = user?.kind === "staff" ? db.staff.find((s) => s.id === user.staffId) : undefined;
-  const pendingIp = db.paymentRequests.filter((r) => r.status === "pending").length;
-  const toGrade = db.submissions.filter((s) => !s.gradedAt).length;
-  const platform = usePlatform();
-  const pendingSubs = platform?.requests.filter((r) => r.status === "pending").length ?? 0;
-
   const sidebar: ReactNode = (
     <div className="flex h-full flex-col bg-slate-900 text-slate-300">
       <div className="flex items-center gap-3 border-b border-white/10 px-5 py-4">
-        <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-600 text-lg font-bold text-white">{db.center.name.charAt(0)}</div>
+        <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-600 text-lg font-bold text-white">{title.charAt(0)}</div>
         <div className="min-w-0">
-          <div className="truncate font-semibold text-white" dir="auto">{db.center.name}</div>
-          <div className="text-xs text-slate-400">ClassCollect</div>
+          <div className="truncate font-semibold text-white" dir="auto">{title}</div>
+          <div className="text-xs text-slate-400">{subtitle}</div>
         </div>
       </div>
       <nav className="flex-1 overflow-y-auto px-3 py-4">
-        {NAV.map((g) => ({ ...g, items: g.items.filter((i) => canSee(me?.role, i.to)) })).filter((g) => g.items.length > 0).map((group) => (
+        {groups.filter((g) => g.items.length > 0).map((group) => (
           <div key={group.section} className="mb-5">
             <div className="px-3 pb-2 text-xs font-semibold tracking-wider text-slate-500 uppercase">{t(group.section)}</div>
             {group.items.map((item) => (
@@ -113,31 +115,13 @@ export function Layout() {
               >
                 <item.icon size={19} strokeWidth={1.75} className="transition-transform duration-200 group-hover:scale-110" />
                 {t(item.label)}
-                {item.to === "/material" && toGrade > 0 && <span className="ms-auto rounded-full bg-white/15 px-2 text-xs font-semibold text-white" title={t("Answers to grade")}>{toGrade}</span>}
-                {item.to === "/payments" && pendingIp > 0 && <span className="ms-auto rounded-full bg-amber-500 px-2 text-xs font-semibold text-white" title={t("InstaPay payments to check")}>{pendingIp}</span>}
+                {item.badge}
               </NavLink>
             ))}
           </div>
         ))}
-        {platform && (
-          <div className="mb-5">
-            <div className="px-3 pb-2 text-xs font-semibold tracking-wider text-slate-500 uppercase">ClassCollect</div>
-            <NavLink to="/platform" className={({ isActive }) => `group relative mb-0.5 flex items-center gap-3 rounded-lg px-3 py-2 text-[15px] transition-all duration-200 ${isActive ? "nav-active bg-white/10 font-medium text-white" : "hover:bg-white/5 hover:text-white"}`}>
-              <ShieldCheck size={19} strokeWidth={1.75} />
-              {t("ClassCollect admin")}
-              {pendingSubs > 0 && <span className="ms-auto rounded-full bg-amber-500 px-2 text-xs font-semibold text-white">{pendingSubs}</span>}
-            </NavLink>
-          </div>
-        )}
       </nav>
-      {canSee(me?.role, "/settings") && (
-      <div className="border-t border-white/10 p-3">
-        <NavLink to="/settings?tab=subscription" className="flex items-center justify-between rounded-lg bg-white/5 px-4 py-3 text-sm hover:bg-white/10">
-          <span className="text-slate-400">{t("Current plan")}</span>
-          <span className="font-semibold text-white">{t(PLAN_NAME[effectivePlan(db.center)])}</span>
-        </NavLink>
-      </div>
-      )}
+      {footer && <div className="border-t border-white/10 p-3">{footer}</div>}
     </div>
   );
 
@@ -161,12 +145,12 @@ export function Layout() {
           <InstallButton compact />
           <ThemeButton />
           <LangButton className="px-3" />
-          {me && (
+          {person && (
             <div className="hidden items-center gap-3 border-s border-slate-200 ps-3 sm:flex dark:border-slate-700">
-              <div className="grid size-9 place-items-center rounded-full bg-brand-50 font-semibold text-brand-600 dark:bg-brand-600/20">{me.name.charAt(0)}</div>
+              <div className="grid size-9 place-items-center rounded-full bg-brand-50 font-semibold text-brand-600 dark:bg-brand-600/20">{person.name.charAt(0)}</div>
               <div className="leading-tight">
-                <div className="text-sm font-medium">{me.name}</div>
-                <span className="text-xs text-brand-600 dark:text-brand-500">{t(me.role.charAt(0).toUpperCase() + me.role.slice(1))}</span>
+                <div className="text-sm font-medium">{person.name}</div>
+                <span className="text-xs text-brand-600 dark:text-brand-500">{person.sub}</span>
               </div>
             </div>
           )}
@@ -179,5 +163,41 @@ export function Layout() {
         </div>
       </main>
     </div>
+  );
+}
+
+const countBadge = (n: number, title: string, amber?: boolean) => n > 0
+  ? <span className={`ms-auto rounded-full px-2 text-xs font-semibold text-white ${amber ? "bg-amber-500" : "bg-white/15"}`} title={title}>{n}</span>
+  : undefined;
+
+export function Layout() {
+  const db = useDb();
+  const user = useUser();
+  const { t } = useI18n();
+  const me = user?.kind === "staff" ? db.staff.find((s) => s.id === user.staffId) : undefined;
+  const pendingIp = db.paymentRequests.filter((r) => r.status === "pending").length;
+  const toGrade = db.submissions.filter((s) => !s.gradedAt).length;
+  const platform = usePlatform();
+  const pendingSubs = platform?.requests.filter((r) => r.status === "pending").length ?? 0;
+
+  const groups: NavGroup[] = NAV.map((g) => ({
+    section: g.section,
+    items: g.items.filter((i) => canSee(me?.role, i.to)).map((i) => ({
+      ...i,
+      badge: i.to === "/material" ? countBadge(toGrade, t("Answers to grade"))
+        : i.to === "/payments" ? countBadge(pendingIp, t("InstaPay payments to check"), true) : undefined,
+    })),
+  }));
+  if (platform) groups.push({ section: "ClassCollect", items: [{ to: "/platform", label: "ClassCollect admin", icon: ShieldCheck, badge: countBadge(pendingSubs, "", true) }] });
+
+  return (
+    <Shell title={db.center.name} subtitle="ClassCollect" groups={groups}
+      person={me && { name: me.name, sub: t(me.role.charAt(0).toUpperCase() + me.role.slice(1)) }}
+      footer={canSee(me?.role, "/settings") && (
+        <NavLink to="/settings?tab=subscription" className="flex items-center justify-between rounded-lg bg-white/5 px-4 py-3 text-sm hover:bg-white/10">
+          <span className="text-slate-400">{t("Current plan")}</span>
+          <span className="font-semibold text-white">{t(PLAN_NAME[effectivePlan(db.center)])}</span>
+        </NavLink>
+      )} />
   );
 }
