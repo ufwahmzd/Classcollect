@@ -6,8 +6,8 @@
 // page always open the demo, real accounts always use Supabase.
 
 import { useSyncExternalStore } from "react";
-import type { AttendanceMark, Billing, CheckInResult, Db, FileRef, InstaPaySettings, Material, PaidPlan, PlanId, Platform, QrState, Session, Spot, Submission, SubscriptionRequest, User } from "./types";
-import { DB_VERSION, demoMaterials, emptyDb, seedDb } from "./seed";
+import type { AttendanceMark, Billing, CheckInResult, Db, FileRef, InstaPaySettings, Material, PaidPlan, PlanId, Platform, QrState, ReportSummary, Session, Spot, Submission, SubscriptionRequest, User } from "./types";
+import { DB_VERSION, demoMaterials, demoTeaching, emptyDb, seedDb } from "./seed";
 import { demoFiles, downloadBlob, fileProblem, fileType, safeName, toRef } from "./files";
 import { addDays, addMonths, today } from "./dates";
 import { hashPassword } from "./hash";
@@ -94,6 +94,16 @@ function migrate(d: Db): Db {
     Object.assign(d, demoMaterials(today(), d.enrollments));
     const mona = d.instructors.find((i) => i.id === "ins_mona");
     if (mona) Object.assign(mona, { email: DEMO_ACCOUNTS.instructor.email, portal: "active", portalPassword: hashPassword(DEMO_ACCOUNTS.instructor.password) });
+  }
+  // Instructor tools (tests, clock-ins, reports) arrived later still.
+  if (!d.shifts) {
+    const extra = demoTeaching(today(), d.enrollments);
+    d.materials.push(...extra.materials.filter((m) => !d.materials.some((x) => x.id === m.id)));
+    d.submissions.push(...extra.submissions);
+    d.shifts = extra.shifts;
+    d.reports = [];
+    const g = d.groups.find((x) => x.id === "grp_icdlB");
+    if (g?.instructorId === "ins_omar") g.instructorId = "ins_mona";
   }
   // Paid plans got an end date when subscriptions arrived.
   if (d.center.plan !== "free" && !d.center.paidUntil) d.center.paidUntil = addDays(today(), 12);
@@ -829,6 +839,95 @@ export async function handInAnswer(materialId: string, keep: FileRef[], add: Fil
     return null;
   } catch (e) {
     await dropFiles(added.map((r) => r.path));
+    return state.mode === "cloud" ? cloud.describeError(e) : OOPS;
+  }
+}
+
+// ---------------------------------------------------------------- instructor tools
+
+/** An instructor clocks in (true) or out (false). The server stamps the time. */
+export async function clock(pIn: boolean): Promise<string | null> {
+  const u = state.user;
+  if (u?.kind !== "instructor") return OOPS;
+  try {
+    if (state.mode === "cloud") {
+      await cloud.clock(pIn);
+      await reload();
+      return null;
+    }
+    const now = new Date();
+    const open = state.db.shifts.find((s) => s.instructorId === u.instructorId && s.end === null);
+    if (pIn) {
+      if (open && now.getTime() - Date.parse(open.start) <= 16 * 3600000) return "You're already clocked in. Your screen has been refreshed.";
+      mutate((d) => {
+        const o = open && d.shifts.find((s) => s.id === open.id);
+        if (o) { o.end = new Date(Date.parse(o.start) + 16 * 3600000).toISOString(); o.note = "Closed automatically after 16 hours"; }
+        d.shifts.push({ id: newId("sft"), instructorId: u.instructorId, start: now.toISOString(), end: null });
+      });
+    } else {
+      if (!open) return "You aren't clocked in. Your screen has been refreshed.";
+      if (now.getTime() - Date.parse(open.start) > 24 * 3600000) return "This shift is longer than 24 hours. Ask your center to correct it.";
+      mutate((d) => { d.shifts.find((s) => s.id === open.id)!.end = now.toISOString(); });
+    }
+    return null;
+  } catch (e) {
+    return state.mode === "cloud" ? cloud.describeError(e) : OOPS;
+  }
+}
+
+/** An instructor enters (or clears, with null) students' scores for a test. */
+export async function saveTestScores(materialId: string, scores: Record<string, number | null>): Promise<string | null> {
+  if (state.user?.kind !== "instructor") return OOPS;
+  const mat = state.db.materials.find((m) => m.id === materialId && m.kind === "test");
+  if (!mat) return OOPS;
+  for (const v of Object.values(scores)) {
+    if (v !== null && (!(v >= 0) || v > (mat.maxScore ?? 0) || Math.round(v * 100) !== v * 100)) return "Enter a score between 0 and the maximum.";
+  }
+  if (!Object.keys(scores).length) return null;
+  try {
+    if (state.mode === "cloud") {
+      await cloud.saveScores(materialId, scores);
+      await reload();
+      return null;
+    }
+    const now = new Date().toISOString();
+    mutate((d) => {
+      for (const [sid, v] of Object.entries(scores)) {
+        const id = `sub_t_${materialId}_${sid}`;
+        d.submissions = d.submissions.filter((x) => !(x.materialId === materialId && x.studentId === sid));
+        if (v !== null) d.submissions.push({ id, materialId, studentId: sid, files: [], note: "", submittedAt: now, score: v, feedback: "", gradedAt: now });
+      }
+    });
+    return null;
+  } catch (e) {
+    return state.mode === "cloud" ? cloud.describeError(e) : OOPS;
+  }
+}
+
+/** An instructor saves a student's monthly report (and whether the student can see it). */
+export async function saveStudentReport(p: { studentId: string; month: string; comment: string; published: boolean; summary: ReportSummary }): Promise<string | null> {
+  const u = state.user;
+  if (u?.kind !== "instructor") return OOPS;
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(p.month)) return OOPS;
+  const mine = instructorGroups(state.db, u.instructorId).map((g) => g.id);
+  if (!state.db.enrollments.some((e) => e.studentId === p.studentId && mine.includes(e.groupId))) return "This student isn't in any of your groups.";
+  const comment = p.comment.trim().slice(0, 4000);
+  try {
+    if (state.mode === "cloud") {
+      await cloud.saveReport({ ...p, comment });
+      await reload();
+      return null;
+    }
+    const id = `rep_${u.instructorId}_${p.studentId}_${p.month}`;
+    const now = new Date().toISOString();
+    mutate((d) => {
+      const old = d.reports.find((r) => r.id === id);
+      d.reports = d.reports.filter((r) => r.id !== id);
+      d.reports.push({ id, studentId: p.studentId, instructorId: u.instructorId, month: p.month, comment, published: p.published,
+        summary: p.summary, createdAt: old?.createdAt ?? now, updatedAt: now });
+    });
+    return null;
+  } catch (e) {
     return state.mode === "cloud" ? cloud.describeError(e) : OOPS;
   }
 }

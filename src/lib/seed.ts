@@ -2,10 +2,7 @@
 // fixed random seed, with dates placed relative to today so the demo always
 // shows current classes, recent payments and overdue installments.
 
-import type {
-  AttendanceMark, ClassSlot, Course, Db, Enrollment, Expense, Group, Installment,
-  Instructor, Payment, PaymentMethod, PaymentRequest, Material, Submission, Session, Staff, Student,
-} from "./types";
+import type { AttendanceMark, ClassSlot, Course, Db, Enrollment, Expense, Group, Installment, Instructor, Payment, PaymentMethod, PaymentRequest, Material, Submission, Session, Staff, Student, Shift } from "./types";
 import { addDays, addMonths, classDates, today } from "./dates";
 import { round2 } from "./logic";
 import { hashPassword } from "./hash";
@@ -56,7 +53,7 @@ export function seedDb(): Db {
     g("grp_engM", "crs_eng", "GE-B1 Morning", "ins_mona", "Room 1", 16, -40, 30, [slot(0, "10:00", "12:00"), slot(2, "10:00", "12:00")]),
     g("grp_engE", "crs_eng", "GE-B1 Evening", "ins_mona", "Room 2", 16, -42, 27, [slot(1, "18:00", "20:00"), slot(3, "18:00", "20:00")]),
     g("grp_icdlA", "crs_icdl", "ICDL Group A", "ins_omar", "Lab 1", 20, -33, 23, [slot(0, "16:00", "18:00"), slot(2, "16:00", "18:00")]),
-    g("grp_icdlB", "crs_icdl", "ICDL Group B", "ins_omar", "Lab 1", 20, -3, 53, [slot(6, "12:00", "14:00"), slot(3, "12:00", "14:00")]),
+    g("grp_icdlB", "crs_icdl", "ICDL Group B", "ins_mona", "Lab 1", 20, -3, 53, [slot(6, "12:00", "14:00"), slot(3, "12:00", "14:00")]),
     g("grp_design", "crs_design", "Design Studio 1", "ins_sara", "Studio", 12, -30, 40, [slot(6, "17:00", "20:00"), slot(1, "17:00", "20:00")]),
     g("grp_acc", "crs_acc", "Accounting Evening", "ins_youssef", "Room 3", 20, -20, 36, [slot(2, "18:00", "20:00"), slot(4, "18:00", "20:00")]),
   ];
@@ -227,6 +224,9 @@ export function seedDb(): Db {
   }
 
   const { materials, submissions } = demoMaterials(T, enrollments, rand);
+  const teaching = demoTeaching(T, enrollments, rand);
+  materials.push(...teaching.materials);
+  submissions.push(...teaching.submissions);
 
   return {
     version: DB_VERSION,
@@ -254,7 +254,36 @@ export function seedDb(): Db {
     paymentRequests,
     materials,
     submissions,
+    shifts: teaching.shifts,
+    reports: [],
   };
+}
+
+/**
+ * The demo instructor's test with scores, and a month of clock-ins (she
+ * teaches GE-B1 Evening on Mondays and Wednesdays, and ICDL Group B).
+ */
+export function demoTeaching(T: string, enrollments: Enrollment[], rand: () => number = Math.random) {
+  const at = (days: number, h = 10) => `${addDays(T, days)}T${String(h).padStart(2, "0")}:00:00.000Z`;
+  const materials: Material[] = [
+    { id: "mat_eng5", courseId: "crs_eng", groupId: "grp_engE", kind: "test", title: "Unit 1–3 quiz", body: "Vocabulary and grammar from units 1 to 3. 40 minutes, in class.",
+      link: "", files: [], dueDate: addDays(T, -5), maxScore: 20, instructorId: "ins_mona", createdAt: at(-9), updatedAt: at(-9) },
+  ];
+  const submissions: Submission[] = [];
+  for (const e of enrollments) {
+    if (e.groupId !== "grp_engE" || e.status === "withdrawn") continue;
+    const score = e.studentId === "stu_dina" ? 16 : 9 + Math.floor(rand() * 11);
+    submissions.push({ id: `sub_q_${e.studentId}`, materialId: "mat_eng5", studentId: e.studentId, files: [], note: "",
+      submittedAt: at(-5, 18), score, feedback: "", gradedAt: at(-5, 18) });
+  }
+  const shifts: Shift[] = [];
+  for (let k = -35; k < 0; k++) {
+    const d = addDays(T, k);
+    const dow = new Date(d + "T12:00:00").getDay();
+    if (dow === 1 || dow === 3) shifts.push({ id: `sft_${d}e`, instructorId: "ins_mona", start: `${d}T15:40:00.000Z`, end: `${d}T18:15:00.000Z` });
+    if (dow === 6) shifts.push({ id: `sft_${d}i`, instructorId: "ins_mona", start: `${d}T09:50:00.000Z`, end: `${d}T12:10:00.000Z` });
+  }
+  return { materials, submissions, shifts };
 }
 
 /** Sample course material and assignments, with some answers already in. */
@@ -295,5 +324,6 @@ export function emptyDb(): Db {
     center: { name: "", address: "", phone: "", plan: "free", defaultLang: "en", receiptFooter: "", nextReceiptNo: 1 },
     staff: [], instructors: [], courses: [], groups: [], students: [],
     enrollments: [], installments: [], payments: [], sessions: [], expenses: [], paymentRequests: [], materials: [], submissions: [],
+    shifts: [], reports: [],
   };
 }

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
-import { BookOpen, CheckCircle2, ClipboardList, Download, ExternalLink, FileText, Lock, Paperclip, Pencil, Trash2, Upload, X } from "lucide-react";
-import { deleteMaterialPost, gradeAnswer, handInAnswer, openFile, saveMaterialPost, useAppState, useDb, useUser } from "../lib/store";
+import { BookOpen, CheckCircle2, ClipboardList, Download, ExternalLink, FileText, ListChecks, Lock, Paperclip, Pencil, Trash2, Upload, X } from "lucide-react";
+import { deleteMaterialPost, gradeAnswer, handInAnswer, openFile, saveMaterialPost, saveTestScores, useAppState, useDb, useUser } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import { ACCEPT, MAX_FILES } from "../lib/files";
 import { addDays, today } from "../lib/dates";
@@ -66,8 +66,18 @@ function FilePicker({ add, setAdd, kept }: { add: File[]; setAdd: (f: File[]) =>
 
 const safeLink = (l: string) => (/^https?:\/\/\S+$/i.test(l) ? l : "");
 
+/** Icon and colours for each kind of post. */
+export const KIND_ICON = { material: BookOpen, assignment: ClipboardList, test: ListChecks } as const;
+export const KIND_TONE = {
+  material: "bg-brand-50 text-brand-600 dark:bg-brand-500/10",
+  assignment: "bg-amber-50 text-amber-600 dark:bg-amber-500/10",
+  test: "bg-sky-50 text-sky-600 dark:bg-sky-500/10",
+} as const;
+export const KIND_LABEL = { material: "Material", assignment: "Assignment", test: "Test" } as const;
+
 function Due({ m, answer }: { m: Material; answer?: Submission }) {
   const { t, date } = useI18n();
+  if (m.kind === "test") return <span>{m.dueDate ? t("Test on {d}", { d: date(m.dueDate) }) : t("Test")} · {t("Out of {n}", { n: m.maxScore ?? 0 })}</span>;
   if (m.kind !== "assignment") return null;
   const late = m.dueDate && !answer && m.dueDate < today();
   return (
@@ -84,13 +94,13 @@ export function PostCard({ m, actions, children, scope }: { m: Material; actions
   return (
     <article className="rounded-xl border border-slate-200 p-4 dark:border-slate-700" data-testid="post">
       <div className="flex flex-wrap items-start gap-3">
-        <div className={`grid size-9 shrink-0 place-items-center rounded-lg ${m.kind === "assignment" ? "bg-amber-50 text-amber-600 dark:bg-amber-500/10" : "bg-brand-50 text-brand-600 dark:bg-brand-500/10"}`}>
-          {m.kind === "assignment" ? <ClipboardList size={18} /> : <BookOpen size={18} />}
+        <div className={`grid size-9 shrink-0 place-items-center rounded-lg ${KIND_TONE[m.kind]}`}>
+          {(() => { const I = KIND_ICON[m.kind]; return <I size={18} />; })()}
         </div>
         <div className="min-w-0 flex-1">
           <h4 className="font-semibold" dir="auto">{m.title}</h4>
           <div className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-slate-500">
-            <span>{t(m.kind === "assignment" ? "Assignment" : "Material")}</span>
+            <span>{t(KIND_LABEL[m.kind])}</span>
             <span>· {date(m.createdAt.slice(0, 10))}</span>
             {scope && <span>· {scope}</span>}
           </div>
@@ -100,7 +110,7 @@ export function PostCard({ m, actions, children, scope }: { m: Material; actions
       {m.body && <p className="mt-3 text-sm whitespace-pre-wrap text-slate-700 dark:text-slate-300" dir="auto">{m.body}</p>}
       {link && <a className="mt-3 inline-flex max-w-full items-center gap-1 text-sm font-medium text-brand-600 hover:underline" href={link} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} className="shrink-0" /><span className="truncate" dir="ltr">{link}</span></a>}
       {m.files.length > 0 && <div className="mt-3"><FileChips files={m.files} /></div>}
-      {m.kind === "assignment" && <div className="mt-3 text-sm text-slate-600 dark:text-slate-400"><Due m={m} /></div>}
+      {m.kind !== "material" && <div className="mt-3 text-sm text-slate-600 dark:text-slate-400"><Due m={m} /></div>}
       {children}
     </article>
   );
@@ -128,7 +138,7 @@ export function PostDialog({ post, courseId, kind, onClose }: { post?: Material;
   const [f, setF] = useState({
     title: post?.title ?? "", body: post?.body ?? "", link: post?.link ?? "",
     groupId: post ? (post.groupId ?? "") : (scopes[0]?.v ?? ""),
-    dueDate: post?.dueDate ?? addDays(today(), 7), maxScore: String(post?.maxScore ?? 10),
+    dueDate: post?.dueDate ?? (k === "test" ? today() : addDays(today(), 7)), maxScore: String(post?.maxScore ?? (k === "test" ? 20 : 10)),
   });
   const [kept, setKept] = useState<FileRef[]>(post?.files ?? []);
   const [add, setAdd] = useState<File[]>([]);
@@ -140,12 +150,12 @@ export function PostDialog({ post, courseId, kind, onClose }: { post?: Material;
     if (!f.title.trim()) return setErr(t("Give it a title."));
     if (f.link.trim() && !safeLink(f.link.trim())) return setErr(t("The link must start with https:// or http://"));
     const max = Number(f.maxScore);
-    if (k === "assignment" && !(max >= 1 && max <= 1000 && Number.isInteger(max))) return setErr(t("The maximum score must be a whole number from 1 to 1000."));
+    if (k !== "material" && !(max >= 1 && max <= 1000 && Number.isInteger(max))) return setErr(t("The maximum score must be a whole number from 1 to 1000."));
     setBusy(true);
     setErr(null);
     const m: Material = {
       id, courseId, groupId: f.groupId || null, kind: k, title: f.title.trim(), body: f.body, link: f.link.trim(), files: kept,
-      ...(k === "assignment" ? { dueDate: f.dueDate || undefined, maxScore: max } : {}),
+      ...(k !== "material" ? { dueDate: f.dueDate || undefined, maxScore: max } : {}),
       instructorId: me, createdAt: post?.createdAt ?? "", updatedAt: "",
     };
     const e = await saveMaterialPost(m, add);
@@ -154,7 +164,7 @@ export function PostDialog({ post, courseId, kind, onClose }: { post?: Material;
   };
 
   return (
-    <Modal open onClose={onClose} wide title={t(post ? (k === "assignment" ? "Edit assignment" : "Edit material") : (k === "assignment" ? "New assignment" : "New material"))}
+    <Modal open onClose={onClose} wide title={t(post ? { material: "Edit material", assignment: "Edit assignment", test: "Edit test" }[k] : { material: "New material", assignment: "New assignment", test: "New test" }[k])}
       footer={<><button className="btn-secondary" onClick={onClose}>{t("Cancel")}</button><button className="btn-primary" disabled={busy || !scopes.length} onClick={save}>{t(busy ? "Uploading…" : post ? "Save" : "Post")}</button></>}>
       <div className="space-y-4">
         <Field label={t("Title")} required><input className="input" dir="auto" maxLength={200} autoFocus value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field>
@@ -166,9 +176,10 @@ export function PostDialog({ post, courseId, kind, onClose }: { post?: Material;
         <Field label={t(k === "assignment" ? "Instructions" : "Description")}>
           <textarea className="input" rows={4} dir="auto" maxLength={5000} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} />
         </Field>
-        {k === "assignment" && (
+        {k === "test" && <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-800 dark:bg-sky-500/10 dark:text-sky-200">{t("Students don't hand in a test here. After it, enter each student's score from the test's Scores button.")}</p>}
+        {k !== "material" && (
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={t("Due date")}><input className="input" type="date" value={f.dueDate} onChange={(e) => setF({ ...f, dueDate: e.target.value })} /></Field>
+            <Field label={t(k === "test" ? "Test date" : "Due date")}><input className="input" type="date" value={f.dueDate} onChange={(e) => setF({ ...f, dueDate: e.target.value })} /></Field>
             <Field label={t("Maximum score")}><input className="input" type="number" min="1" max="1000" step="1" value={f.maxScore} onChange={(e) => setF({ ...f, maxScore: e.target.value })} /></Field>
           </div>
         )}
@@ -215,6 +226,56 @@ export function AnswersPanel({ m }: { m: Material }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Enter each student's score for a test (instructor). */
+export function ScoresPanel({ m }: { m: Material }) {
+  const db = useDb();
+  const { t } = useI18n();
+  const max = m.maxScore ?? 0;
+  const rows = materialAudience(db, m)
+    .map((e) => ({ e, s: db.students.find((x) => x.id === e.studentId), a: db.submissions.find((x) => x.materialId === m.id && x.studentId === e.studentId) }))
+    .sort((x, y) => (x.s?.name ?? "").localeCompare(y.s?.name ?? ""));
+  const initial = () => Object.fromEntries(rows.map(({ e, a }) => [e.studentId, a?.score !== undefined ? String(a.score) : ""]));
+  const [vals, setVals] = useState<Record<string, string>>(initial);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!rows.length) return <p className="mt-3 text-sm text-slate-500">{t("No students in this group yet.")}</p>;
+  const save = async () => {
+    const changes: Record<string, number | null> = {};
+    for (const { e, a } of rows) {
+      const raw = (vals[e.studentId] ?? "").trim();
+      const v = raw === "" ? null : Number(raw);
+      if (v !== null && !(v >= 0 && v <= max)) return setMsg({ ok: false, text: t("Enter a score between 0 and the maximum.") });
+      if ((a?.score ?? null) !== v) changes[e.studentId] = v;
+    }
+    setBusy(true);
+    const err = await saveTestScores(m.id, changes);
+    setBusy(false);
+    setMsg(err ? { ok: false, text: t(err) } : { ok: true, text: t("Saved") });
+  };
+  const entered = rows.filter(({ e }) => (vals[e.studentId] ?? "").trim() !== "");
+  const avg = entered.length ? entered.reduce((n, { e }) => n + Number(vals[e.studentId]), 0) / entered.length : null;
+  return (
+    <div className="mt-3" data-testid="scores-panel">
+      <ul className="divide-y divide-slate-100 rounded-lg border border-slate-100 dark:divide-slate-800 dark:border-slate-800">
+        {rows.map(({ e, s }) => (
+          <li key={e.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+            <span className="min-w-0 flex-1 truncate font-medium" dir="auto">{s?.name ?? "—"}</span>
+            <input className="input w-24 py-1.5" type="number" min="0" max={max} step="0.5" aria-label={t("Score for {name}", { name: s?.name ?? "" })}
+              value={vals[e.studentId] ?? ""} onChange={(x) => { setVals({ ...vals, [e.studentId]: x.target.value }); setMsg(null); }} />
+            <span className="w-12 text-slate-500">/ {max}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button className="btn-primary" disabled={busy} onClick={save}>{t("Save scores")}</button>
+        <span className="text-sm text-slate-500">{t("{n} of {total} entered", { n: entered.length, total: rows.length })}{avg !== null && ` · ${t("average {a}", { a: (Math.round(avg * 10) / 10) })}`}</span>
+        {msg && <span className={`text-sm ${msg.ok ? "text-emerald-600" : "text-red-600"}`} role="status">{msg.text}</span>}
+      </div>
+      <p className="mt-2 text-xs text-slate-500">{t("Leave a box empty for a student who didn't sit the test.")}</p>
+    </div>
   );
 }
 
@@ -272,8 +333,9 @@ export function TeacherCourse({ courseId }: { courseId: string }) {
             {g.name} · {t("{n} students", { n: num(db.enrollments.filter((e) => e.groupId === g.id && e.status !== "withdrawn").length) })}
           </span>
         ))}
-        <div className="ms-auto flex gap-2">
+        <div className="ms-auto flex flex-wrap gap-2">
           <button className="btn-secondary" onClick={() => setDialog({ kind: "material" })}><BookOpen size={16} />{t("Add material")}</button>
+          <button className="btn-secondary" onClick={() => setDialog({ kind: "test" })}><ListChecks size={16} />{t("Add test")}</button>
           <button className="btn-primary" onClick={() => setDialog({ kind: "assignment" })}><ClipboardList size={16} />{t("Add assignment")}</button>
         </div>
       </div>
@@ -297,10 +359,18 @@ export function TeacherCourse({ courseId }: { courseId: string }) {
                   {open === m.id && <AnswersPanel m={m} />}
                 </div>
               )}
+              {m.kind === "test" && (
+                <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+                  <button className="btn-secondary btn-sm" onClick={() => setOpen(open === m.id ? null : m.id)}>
+                    <ListChecks size={14} />{t("Scores: {n} of {total}", { n: answers.length, total: materialAudience(db, m).length })}
+                  </button>
+                  {open === m.id && <ScoresPanel m={m} />}
+                </div>
+              )}
             </PostCard>
           );
         })}
-        {!posts.length && <Empty>{t("Nothing posted yet. Add material or an assignment for your students.")}</Empty>}
+        {!posts.length && <Empty>{t("Nothing posted yet. Add material, an assignment or a test for your students.")}</Empty>}
       </div>
       {dialog && <PostDialog courseId={courseId} kind={dialog.kind} post={dialog.post} onClose={() => setDialog(null)} />}
     </div>
@@ -354,6 +424,13 @@ export function StudentClassroom({ studentId, onPay }: { studentId: string; onPa
                   const a = db.submissions.find((x) => x.materialId === m.id && x.studentId === studentId);
                   return (
                     <PostCard key={m.id} m={m}>
+                      {m.kind === "test" && (
+                        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-sm dark:border-slate-800">
+                          {a?.score !== undefined
+                            ? <Badge tone="green">{t("Your score: {s}/{n}", { s: a.score, n: m.maxScore ?? 0 })}</Badge>
+                            : <span className="text-slate-500">{t("No score yet.")}</span>}
+                        </div>
+                      )}
                       {m.kind === "assignment" && (
                         <div className="mt-3 space-y-2 border-t border-slate-100 pt-3 text-sm dark:border-slate-800">
                           {a ? (
@@ -438,6 +515,7 @@ export function MaterialFilters({ kind, setKind, courses, course, setCourse }: {
       {chip("all", t("All"))}
       {chip("material", t("Material"), BookOpen)}
       {chip("assignment", t("Assignments"), ClipboardList)}
+      {chip("test", t("Tests"), ListChecks)}
       {courses && setCourse && (
         <select className="input ms-auto w-auto min-w-[12rem]" aria-label={t("Course")} value={course} onChange={(e) => setCourse(e.target.value)}>
           <option value="all">{t("All courses")}</option>
@@ -474,6 +552,7 @@ export function StaffCourseMaterial({ courseId }: { courseId: string }) {
           <PostCard key={m.id} m={m} scope={`${scope(m)} · ${author}`}
             actions={canRemove && <button className="icon-btn hover:text-red-600" aria-label={t("Delete")} title={t("Delete")} onClick={() => remove(m)}><Trash2 size={16} /></button>}>
             {m.kind === "assignment" && <p className="mt-2 text-sm text-slate-500">{t("Answers handed in: {n}", { n: answers })}</p>}
+            {m.kind === "test" && <p className="mt-2 text-sm text-slate-500">{t("Scores entered: {n}", { n: answers })}</p>}
           </PostCard>
         );
       })}

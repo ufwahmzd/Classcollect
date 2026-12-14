@@ -6,9 +6,11 @@ import { useI18n } from "../lib/i18n";
 import { attendanceFor, installmentsForEnrollment, studentEnrollments, studentTotals } from "../lib/logic";
 import { PageHeader, StatCard, Tabs, Badge, Empty, Modal, confirmDialog } from "../components/ui";
 import { ActiveBadge, InstallmentBadge } from "../components/bits";
+import { ReportList } from "../components/Reports";
+import { canWrite, roleOf } from "../lib/roles";
 import { EnrollDialog, InstallmentPlanDialog, PaymentDialog, StudentDialog, METHOD_LABEL } from "../components/dialogs";
 
-type Tab = "enrollments" | "payments" | "installments" | "attendance";
+type Tab = "enrollments" | "payments" | "installments" | "attendance" | "reports";
 
 export function BackLink({ to, label }: { to: string; label: string }) {
   const { lang } = useI18n();
@@ -23,6 +25,7 @@ export default function StudentProfile() {
   const { id } = useParams();
   const db = useDb();
   const { t, money, date, num } = useI18n();
+  const { user } = useAppState();
   const [tab, setTab] = useState<Tab>("enrollments");
   const [edit, setEdit] = useState(false);
   const [pay, setPay] = useState<{ enrollmentId?: string } | null>(null);
@@ -90,6 +93,7 @@ export default function StudentProfile() {
             { key: "payments", label: t("Payments"), count: payments.length },
             { key: "installments", label: t("Installments"), count: insts.length },
             { key: "attendance", label: t("Attendance"), count: sessions.length },
+            { key: "reports", label: t("Reports"), count: db.reports.filter((r) => r.studentId === id).length },
           ]}
         />
 
@@ -167,6 +171,7 @@ export default function StudentProfile() {
           </div>
         )}
 
+        {tab === "reports" && <ReportList reports={db.reports.filter((r) => r.studentId === id)} canDelete={canWrite(roleOf(db, user), "reports", "delete")} />}
         {tab === "attendance" && (
           <div className="table-wrap">
             <table className="table">

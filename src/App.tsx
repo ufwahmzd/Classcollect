@@ -21,7 +21,9 @@ import SettingsPage from "./pages/Settings";
 import ReceiptPage from "./pages/Receipt";
 import Portal from "./pages/portal/Portal";
 import InvitedSignup from "./pages/portal/Signup";
-import Teacher from "./pages/teacher/Teacher";
+import { TeacherCourses, TeacherLayout, TeacherTime, TeacherToday } from "./pages/teacher/Teacher";
+import { TeacherReports, TeacherStudent, TeacherStudents } from "./pages/teacher/Students";
+import { ReportPage } from "./components/Reports";
 import CreateCenter from "./pages/CreateCenter";
 import NewPassword from "./pages/NewPassword";
 import PlatformAdmin, { PlatformStandalone } from "./pages/platform/Platform";
@@ -57,8 +59,19 @@ export default function App() {
         {!user && <Route path="/signup" element={<CreateCenter />} />}
         {!user && <Route path="*" element={<Login />} />}
         {user && <Route path="/receipt/:id" element={<ReceiptPage />} />}
+        {user && <Route path="/report/:id" element={<ReportPage />} />}
         {user?.kind === "student" && <Route path="*" element={<Portal />} />}
-        {user?.kind === "instructor" && <Route path="*" element={<Teacher />} />}
+        {user?.kind === "instructor" && (
+          <Route element={<TeacherLayout />}>
+            <Route index element={<TeacherToday />} />
+            <Route path="courses" element={<TeacherCourses />} />
+            <Route path="students" element={<TeacherStudents />} />
+            <Route path="students/:id" element={<TeacherStudent />} />
+            <Route path="reports" element={<TeacherReports />} />
+            <Route path="time" element={<TeacherTime />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        )}
         {user?.kind === "platform" && <Route path="*" element={<PlatformStandalone />} />}
         {user?.kind === "staff" && (
           <Route element={<Layout />}>

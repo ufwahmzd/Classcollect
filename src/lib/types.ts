@@ -213,7 +213,8 @@ export interface Material {
   id: string;
   courseId: string;
   groupId: string | null;
-  kind: "material" | "assignment";
+  /** A test has no hand-in: the instructor enters each student's score. */
+  kind: "material" | "assignment" | "test";
   title: string;
   body: string;
   /** Optional web link (video, slides, …). */
@@ -241,6 +242,36 @@ export interface Submission {
   gradedAt?: string;
 }
 
+/** An instructor's time at work, stamped by the server when they clock in and out. */
+export interface Shift {
+  id: string;
+  instructorId: string;
+  start: string; // ISO time
+  end: string | null; // null while clocked in
+  note?: string;
+}
+
+/** The figures a monthly report shows, as the instructor reviewed them. */
+export interface ReportSummary {
+  attendance: { present: number; late: number; absent: number };
+  assignments: { title: string; course: string; due?: string; score: number | null; max: number; status: "graded" | "handed" | "missing" }[];
+  tests: { title: string; course: string; date?: string; score: number | null; max: number }[];
+}
+
+/** An instructor's monthly report on one student. */
+export interface StudentReport {
+  id: string;
+  studentId: string;
+  instructorId: string;
+  month: string; // YYYY-MM
+  comment: string;
+  /** Shared with the student in their portal. */
+  published: boolean;
+  summary: ReportSummary;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Expense {
   id: string;
   date: string;
@@ -265,6 +296,8 @@ export interface Db {
   paymentRequests: PaymentRequest[];
   materials: Material[];
   submissions: Submission[];
+  shifts: Shift[];
+  reports: StudentReport[];
 }
 
 export type User =

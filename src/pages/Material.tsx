@@ -61,6 +61,7 @@ export default function MaterialPage() {
                   {c && <Link to={`/courses/${c.id}`} className="btn-ghost btn-sm">{t("Course")}</Link>}
                   {canRemove && <button className="icon-btn hover:text-red-600" aria-label={t("Delete")} title={t("Delete")} onClick={() => remove(m)}><Trash2 size={16} /></button>}
                 </>}>
+                {m.kind === "test" && <p className="mt-2 text-sm text-slate-500">{t("Scores entered: {n}", { n: answers.length })}</p>}
                 {m.kind === "assignment" && (
                   <p className="mt-2 text-sm text-slate-500">
                     {t("Handed in: {n} of {total} · graded: {g}", { n: answers.length, total: materialAudience(db, m).length, g: graded })}

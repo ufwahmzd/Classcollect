@@ -13,8 +13,9 @@ import { InstallButton } from "../../components/Install";
 import { METHOD_LABEL } from "../../components/dialogs";
 import { MyInstaPayPayments, PayWithInstaPay, payableEnrollments } from "../../components/InstaPay";
 import { StudentClassroom } from "../../components/Materials";
+import { ReportList } from "../../components/Reports";
 
-type Tab = "material" | "courses" | "attendance" | "payments" | "installments";
+type Tab = "material" | "courses" | "attendance" | "reports" | "payments" | "installments";
 
 /** Read-only portal a student sees after signing in. */
 export default function Portal() {
@@ -141,6 +142,7 @@ export default function Portal() {
             { key: "material", label: t("Course material"), count: openPosts.length },
             { key: "courses", label: t("My courses"), count: enrolls.length },
             { key: "attendance", label: t("Attendance"), count: sessions.length },
+            { key: "reports", label: t("Reports"), count: db.reports.filter((r) => r.studentId === s.id && r.published).length },
             { key: "payments", label: t("Payments"), count: payments.length + waiting },
             { key: "installments", label: t("Installments"), count: insts.length },
           ]} />
@@ -226,6 +228,7 @@ export default function Portal() {
             </div>
           )}
 
+          {tab === "reports" && <ReportList reports={db.reports.filter((r) => r.studentId === s.id && r.published)} />}
           {tab === "attendance" && (
             <div className="table-wrap">
               <table className="table">

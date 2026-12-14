@@ -44,7 +44,7 @@ create table if not exists public.records (
   collection text not null check (collection in (
     'staff', 'instructors', 'courses', 'groups', 'students', 'enrollments',
     'installments', 'payments', 'sessions', 'expenses', 'paymentRequests',
-    'materials', 'submissions')),
+    'materials', 'submissions', 'shifts', 'reports')),
   id text not null check (length(id) between 1 and 64),
   data jsonb not null,
   -- Filled in by a trigger from `data`.
@@ -65,7 +65,7 @@ alter table public.records drop constraint if exists records_collection_check;
 alter table public.records add constraint records_collection_check check (collection in (
   'staff', 'instructors', 'courses', 'groups', 'students', 'enrollments',
   'installments', 'payments', 'sessions', 'expenses', 'paymentRequests',
-  'materials', 'submissions'));
+  'materials', 'submissions', 'shifts', 'reports'));
 -- One InstaPay transaction can only be reported once per center.
 create unique index if not exists records_instapay_ref_idx
   on public.records (center_id, upper(data ->> 'reference'))
@@ -167,8 +167,8 @@ language sql stable security definer set search_path = '' as $$
   -- paymentRequests: the app saves with insert-or-update, so 'insert' must
   -- pass here; cc_records_check refuses a real new request from staff.
   select case public.cc_role()
-    when 'owner' then true
-    when 'admin' then true
+    when 'owner' then col <> 'reports' or op = 'delete'
+    when 'admin' then col <> 'reports' or op = 'delete'
     when 'accountant' then col in ('payments', 'installments', 'expenses', 'instructors')
       or (col = 'paymentRequests' and op in ('insert', 'update'))
     when 'receptionist' then col in ('students', 'enrollments', 'sessions')
@@ -182,6 +182,15 @@ language plpgsql immutable set search_path = '' as $$
 begin
   if v is null or v !~ '^\d{4}-\d{2}-\d{2}$' then return false; end if;
   perform v::date;
+  return true;
+exception when others then return false;
+end $$;
+
+create or replace function public.cc_is_time(v text) returns boolean
+language plpgsql immutable set search_path = '' as $$
+begin
+  if v is null or v !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$' then return false; end if;
+  perform v::timestamptz;
   return true;
 exception when others then return false;
 end $$;
@@ -458,7 +467,7 @@ begin
     if not coalesce((public.cc_exists(new.center_id, 'courses', d ->> 'courseId')
         and (jsonb_typeof(d -> 'groupId') = 'null' or exists (select 1 from public.records g where g.center_id = new.center_id
              and g.collection = 'groups' and g.id = d ->> 'groupId' and g.data ->> 'courseId' = d ->> 'courseId'))
-        and d ->> 'kind' in ('material', 'assignment')
+        and d ->> 'kind' in ('material', 'assignment', 'test')
         and public.cc_text(d, 'title', 200) and length(trim(d ->> 'title')) > 0
         and public.cc_text(d, 'body', 5000)
         and public.cc_text(d, 'link', 500) and (d ->> 'link' = '' or d ->> 'link' ~* '^https?://[^\s]+$')
@@ -467,6 +476,32 @@ begin
         and (d ->> 'kind' = 'material' or ((not d ? 'dueDate' or jsonb_typeof(d -> 'dueDate') = 'null' or public.cc_is_date(d ->> 'dueDate'))
              and public.cc_num(d, 'maxScore') between 1 and 1000))), false) then
       raise exception 'CC_INVALID: course material';
+    end if;
+
+  when 'shifts' then
+    -- Instructors clock in and out through cc_clock(); owners and admins can
+    -- correct a shift (say, a forgotten clock-out).
+    if not coalesce((public.cc_exists(new.center_id, 'instructors', d ->> 'instructorId')
+        and public.cc_is_time(d ->> 'start')
+        and (jsonb_typeof(d -> 'end') = 'null' or not d ? 'end'
+             or (public.cc_is_time(d ->> 'end') and (d ->> 'end')::timestamptz >= (d ->> 'start')::timestamptz
+                 and (d ->> 'end')::timestamptz - (d ->> 'start')::timestamptz <= interval '24 hours'))
+        and coalesce(public.cc_text(d, 'note', 300), true)), false) then
+      raise exception 'CC_INVALID: shift';
+    end if;
+
+  when 'reports' then
+    -- Written only through cc_save_report() by the student's instructor.
+    if by_user then
+      raise exception 'CC_FORBIDDEN: reports are written by the instructor';
+    end if;
+    if not coalesce((public.cc_exists(new.center_id, 'students', d ->> 'studentId')
+        and public.cc_exists(new.center_id, 'instructors', d ->> 'instructorId')
+        and d ->> 'month' ~ '^\d{4}-(0[1-9]|1[0-2])$'
+        and public.cc_text(d, 'comment', 4000)
+        and jsonb_typeof(d -> 'published') = 'boolean'
+        and jsonb_typeof(d -> 'summary') = 'object'), false) then
+      raise exception 'CC_INVALID: report';
     end if;
 
   when 'submissions' then
@@ -530,6 +565,7 @@ begin
                           and e.collection = 'enrollments' and e.id = new.data ->> 'enrollmentId')
     when 'paymentRequests' then new.data ->> 'studentId'
     when 'submissions' then new.data ->> 'studentId'
+    when 'reports' then new.data ->> 'studentId'
     else null end;
   new.group_id := case new.collection
     when 'groups' then new.id
@@ -801,6 +837,10 @@ begin
                  where r.center_id = m.center_id and r.collection = 'sessions' and r.group_id = any (groups_)),
     'paymentRequests', (select coalesce(jsonb_agg(r.data), '[]') from public.records r
                         where r.center_id = m.center_id and r.collection = 'paymentRequests' and r.student_id = m.record_id),
+    -- Monthly reports the instructor shared with the student.
+    'reports', (select coalesce(jsonb_agg(r.data), '[]') from public.records r
+                where r.center_id = m.center_id and r.collection = 'reports' and r.student_id = m.record_id
+                  and r.data ->> 'published' = 'true'),
     'instapay', (select case when c.data -> 'instapay' ->> 'enabled' = 'true' then c.data -> 'instapay' end
                  from public.centers c where c.id = m.center_id)
   );
@@ -1129,7 +1169,14 @@ begin
     'submissions', (select coalesce(jsonb_agg(s.data), '[]') from public.records s
                     join public.records r on r.center_id = s.center_id and r.collection = 'materials' and r.id = s.data ->> 'materialId'
                     where s.center_id = m.center_id and s.collection = 'submissions'
-                      and public.cc_teaches(m.center_id, m.record_id, r.data))
+                      and public.cc_teaches(m.center_id, m.record_id, r.data)),
+    -- Attendance of their groups, their own clock-ins and the reports they wrote.
+    'sessions', (select coalesce(jsonb_agg(r.data), '[]') from public.records r
+                 where r.center_id = m.center_id and r.collection = 'sessions' and r.group_id = any (groups_)),
+    'shifts', (select coalesce(jsonb_agg(r.data), '[]') from public.records r
+               where r.center_id = m.center_id and r.collection = 'shifts' and r.data ->> 'instructorId' = m.record_id),
+    'reports', (select coalesce(jsonb_agg(r.data), '[]') from public.records r
+                where r.center_id = m.center_id and r.collection = 'reports' and r.data ->> 'instructorId' = m.record_id)
   );
 end $$;
 
@@ -1163,6 +1210,7 @@ begin
     if old_.data ->> 'instructorId' <> m.record_id then raise exception 'CC_FORBIDDEN: you can only edit your own posts'; end if;
     kind_ := old_.data ->> 'kind'; -- material stays material, an assignment stays an assignment
   end if;
+  if kind_ is null or kind_ not in ('material', 'assignment', 'test') then raise exception 'CC_INVALID: kind'; end if;
   if gid is null then
     if not exists (select 1 from public.records c where c.center_id = m.center_id and c.collection = 'courses'
                    and c.id = p ->> 'courseId' and c.data ->> 'instructorId' = m.record_id) then
@@ -1178,7 +1226,7 @@ begin
     'title', left(trim(coalesce(p ->> 'title', '')), 200), 'body', left(coalesce(p ->> 'body', ''), 5000),
     'link', trim(coalesce(p ->> 'link', '')), 'files', p -> 'files', 'instructorId', m.record_id,
     'createdAt', coalesce(old_.data ->> 'createdAt', now_), 'updatedAt', now_);
-  if kind_ = 'assignment' then
+  if kind_ in ('assignment', 'test') then
     d := d || jsonb_build_object('dueDate', to_jsonb(nullif(p ->> 'dueDate', '')), 'maxScore', p -> 'maxScore');
   end if;
   insert into public.records (center_id, collection, id, data) values (m.center_id, 'materials', rid, d)
@@ -1679,3 +1727,124 @@ grant execute on function public.cc_qr_open(text, date, int, double precision, d
 grant execute on function public.cc_qr_state(text) to authenticated;
 grant execute on function public.cc_qr_close(text, boolean) to authenticated;
 grant execute on function public.cc_qr_checkin(text, double precision, double precision, double precision) to authenticated;
+
+-- ---------------------------------------------------------------- instructor tools
+-- Clock in and out, test scores and monthly student reports.
+
+-- An instructor clocks in (p_in) or out. The time is the server's, not the
+-- device's. Clocking in twice, or out with no open shift, is refused.
+create or replace function public.cc_clock(p_in boolean) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  m public.memberships := public.cc_me_instructor();
+  open_ public.records;
+  now_ text := to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+  rid text;
+  d jsonb;
+begin
+  if m.user_id is null then raise exception 'CC_FORBIDDEN: only instructors clock in'; end if;
+  select * into open_ from public.records where center_id = m.center_id and collection = 'shifts'
+    and data ->> 'instructorId' = m.record_id and jsonb_typeof(data -> 'end') = 'null'
+    order by data ->> 'start' desc limit 1 for update;
+  if p_in then
+    if found then
+      -- A shift left open for more than 16 hours was forgotten: close it at 16 hours.
+      if now() - (open_.data ->> 'start')::timestamptz > interval '16 hours' then
+        update public.records set data = jsonb_set(data, '{end}', to_jsonb(to_char(((open_.data ->> 'start')::timestamptz + interval '16 hours')
+            at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))) || jsonb_build_object('note', 'Closed automatically after 16 hours')
+          where center_id = m.center_id and collection = 'shifts' and id = open_.id;
+      else
+        raise exception 'CC_INVALID: you are already clocked in';
+      end if;
+    end if;
+    rid := 'sft_' || substr(md5(gen_random_uuid()::text), 1, 14);
+    d := jsonb_build_object('id', rid, 'instructorId', m.record_id, 'start', now_, 'end', null);
+    insert into public.records (center_id, collection, id, data) values (m.center_id, 'shifts', rid, d);
+    return d;
+  end if;
+  if not found then raise exception 'CC_INVALID: you are not clocked in'; end if;
+  if now() - (open_.data ->> 'start')::timestamptz > interval '24 hours' then
+    raise exception 'CC_INVALID: this shift is too long; ask your center to correct it';
+  end if;
+  update public.records set data = jsonb_set(data, '{end}', to_jsonb(now_))
+    where center_id = m.center_id and collection = 'shifts' and id = open_.id returning data into d;
+  return d;
+end $$;
+
+-- An instructor enters scores for a test (p_scores: studentId -> score, or
+-- null to clear). Only students of the test's group or course.
+create or replace function public.cc_save_scores(p_material text, p_scores jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  m public.memberships := public.cc_me_instructor();
+  mat public.records;
+  k text;
+  v jsonb;
+  rid text;
+  now_ text := to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+begin
+  if m.user_id is null then raise exception 'CC_FORBIDDEN: only instructors enter scores'; end if;
+  select * into mat from public.records where center_id = m.center_id and collection = 'materials' and id = p_material;
+  if not found or mat.data ->> 'kind' <> 'test' then raise exception 'CC_INVALID: test not found'; end if;
+  if not public.cc_teaches(m.center_id, m.record_id, mat.data) then raise exception 'CC_FORBIDDEN: not your course'; end if;
+  if jsonb_typeof(p_scores) <> 'object' then raise exception 'CC_INVALID: scores'; end if;
+  for k, v in select * from jsonb_each(p_scores) loop
+    -- The student must be in the test's group, or in a group of its course.
+    if not exists (select 1 from public.records e where e.center_id = m.center_id and e.collection = 'enrollments'
+        and e.student_id = k and e.data ->> 'status' <> 'withdrawn'
+        and (e.group_id = mat.data ->> 'groupId' or (jsonb_typeof(mat.data -> 'groupId') = 'null' and exists (
+             select 1 from public.records g where g.center_id = e.center_id and g.collection = 'groups' and g.id = e.group_id
+               and g.data ->> 'courseId' = mat.data ->> 'courseId')))) then
+      raise exception 'CC_INVALID: % is not in this class', k;
+    end if;
+    rid := 'sub_' || substr(md5(p_material || '/' || k), 1, 16);
+    if jsonb_typeof(v) = 'null' then
+      delete from public.records where center_id = m.center_id and collection = 'submissions' and id = rid;
+      continue;
+    end if;
+    if jsonb_typeof(v) <> 'number' or v::numeric < 0 or v::numeric > public.cc_num(mat.data, 'maxScore') or v::numeric <> round(v::numeric, 2) then
+      raise exception 'CC_INVALID: score';
+    end if;
+    insert into public.records (center_id, collection, id, data) values (m.center_id, 'submissions', rid, jsonb_build_object(
+      'id', rid, 'materialId', p_material, 'studentId', k, 'files', '[]'::jsonb, 'note', '',
+      'submittedAt', now_, 'score', v, 'feedback', '', 'gradedAt', now_))
+    on conflict (center_id, collection, id) do update set data = excluded.data;
+  end loop;
+end $$;
+
+-- An instructor saves a student's monthly report: their comment, whether the
+-- student can see it, and the figures they reviewed (summary).
+create or replace function public.cc_save_report(p jsonb) returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  m public.memberships := public.cc_me_instructor();
+  sid text := p ->> 'studentId';
+  month_ text := p ->> 'month';
+  rid text;
+  old_ public.records;
+  now_ text := to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+begin
+  if m.user_id is null then raise exception 'CC_FORBIDDEN: only instructors write reports'; end if;
+  if not exists (select 1 from public.records e where e.center_id = m.center_id and e.collection = 'enrollments'
+      and e.student_id = sid and e.group_id = any (public.cc_teacher_groups(m.center_id, m.record_id))) then
+    raise exception 'CC_FORBIDDEN: not your student';
+  end if;
+  if month_ is null or month_ !~ '^\d{4}-(0[1-9]|1[0-2])$' then raise exception 'CC_INVALID: month'; end if;
+  if jsonb_typeof(p -> 'summary') <> 'object' or pg_column_size(p -> 'summary') > 12000 then raise exception 'CC_INVALID: summary'; end if;
+  rid := 'rep_' || substr(md5(m.record_id || '/' || sid || '/' || month_), 1, 16);
+  select * into old_ from public.records where center_id = m.center_id and collection = 'reports' and id = rid;
+  insert into public.records (center_id, collection, id, data) values (m.center_id, 'reports', rid, jsonb_build_object(
+    'id', rid, 'studentId', sid, 'instructorId', m.record_id, 'month', month_,
+    'comment', left(coalesce(p ->> 'comment', ''), 4000), 'published', coalesce((p ->> 'published')::boolean, false),
+    'summary', p -> 'summary', 'createdAt', coalesce(old_.data ->> 'createdAt', now_), 'updatedAt', now_))
+  on conflict (center_id, collection, id) do update set data = excluded.data;
+  return rid;
+end $$;
+
+revoke all on function public.cc_clock(boolean) from public, anon;
+revoke all on function public.cc_save_scores(text, jsonb) from public, anon;
+revoke all on function public.cc_save_report(jsonb) from public, anon;
+grant execute on function public.cc_clock(boolean) to authenticated;
+grant execute on function public.cc_save_scores(text, jsonb) to authenticated;
+grant execute on function public.cc_save_report(jsonb) to authenticated;
+grant execute on function public.cc_is_time(text) to authenticated;
