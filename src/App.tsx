@@ -21,7 +21,8 @@ import SettingsPage from "./pages/Settings";
 import ReceiptPage from "./pages/Receipt";
 import Portal from "./pages/portal/Portal";
 import InvitedSignup from "./pages/portal/Signup";
-import { TeacherCourses, TeacherLayout, TeacherTime, TeacherToday } from "./pages/teacher/Teacher";
+import { TeacherCourses, TeacherLayout, TeacherTime, TeacherTimetable, TeacherToday } from "./pages/teacher/Teacher";
+import TimetablePage from "./pages/Timetable";
 import { TeacherReports, TeacherStudent, TeacherStudents } from "./pages/teacher/Students";
 import { ReportPage } from "./components/Reports";
 import CreateCenter from "./pages/CreateCenter";
@@ -64,6 +65,7 @@ export default function App() {
         {user?.kind === "instructor" && (
           <Route element={<TeacherLayout />}>
             <Route index element={<TeacherToday />} />
+            <Route path="timetable" element={<TeacherTimetable />} />
             <Route path="courses" element={<TeacherCourses />} />
             <Route path="students" element={<TeacherStudents />} />
             <Route path="students/:id" element={<TeacherStudent />} />
@@ -82,6 +84,7 @@ export default function App() {
             <Route path="courses/:id" element={<CourseDetail />} />
             <Route path="material" element={<MaterialPage />} />
             <Route path="attendance" element={<Attendance />} />
+            <Route path="timetable" element={<TimetablePage />} />
             <Route path="payments" element={<Payments />} />
             <Route path="installments" element={<Installments />} />
             <Route path="expenses" element={<Allowed path="/expenses"><Expenses /></Allowed>} />

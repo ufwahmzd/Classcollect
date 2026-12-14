@@ -905,4 +905,11 @@ export const AR: Record<string, string> = {
   "Graded": "تم التقييم",
   "Handed in": "تم التسليم",
   "Closed automatically after 16 hours": "أُغلقت تلقائيًا بعد 16 ساعة",
+  "Timetable": "الجدول الأسبوعي",
+  "No classes on your timetable yet.": "لا توجد محاضرات في جدولك بعد.",
+  "Your classes this week, for every course you teach.": "محاضراتك هذا الأسبوع لكل الكورسات التي تدرّسها.",
+  "Every group's classes this week.": "محاضرات كل المجموعات هذا الأسبوع.",
+  "All classes": "كل المحاضرات",
+  "Rooms": "القاعات",
+  "Show": "عرض",
 };

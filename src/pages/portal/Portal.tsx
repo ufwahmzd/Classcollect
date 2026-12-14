@@ -14,8 +14,9 @@ import { METHOD_LABEL } from "../../components/dialogs";
 import { MyInstaPayPayments, PayWithInstaPay, payableEnrollments } from "../../components/InstaPay";
 import { StudentClassroom } from "../../components/Materials";
 import { ReportList } from "../../components/Reports";
+import { Timetable, timetableFor } from "../../components/Timetable";
 
-type Tab = "material" | "courses" | "attendance" | "reports" | "payments" | "installments";
+type Tab = "material" | "timetable" | "courses" | "attendance" | "reports" | "payments" | "installments";
 
 /** Read-only portal a student sees after signing in. */
 export default function Portal() {
@@ -140,6 +141,7 @@ export default function Portal() {
         <div className="card mt-6 scroll-mt-4" id="learning">
           <Tabs value={tab} onChange={setTab} tabs={[
             { key: "material", label: t("Course material"), count: openPosts.length },
+            { key: "timetable", label: t("Timetable") },
             { key: "courses", label: t("My courses"), count: enrolls.length },
             { key: "attendance", label: t("Attendance"), count: sessions.length },
             { key: "reports", label: t("Reports"), count: db.reports.filter((r) => r.studentId === s.id && r.published).length },
@@ -228,6 +230,9 @@ export default function Portal() {
             </div>
           )}
 
+          {tab === "timetable" && (
+            <Timetable items={timetableFor(db, db.groups.filter((g) => db.enrollments.some((e) => e.studentId === s.id && e.groupId === g.id && e.status !== "withdrawn")))} />
+          )}
           {tab === "reports" && <ReportList reports={db.reports.filter((r) => r.studentId === s.id && r.published)} />}
           {tab === "attendance" && (
             <div className="table-wrap">
