@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import { useAppState, useDb, usePlatform } from "./lib/store";
 import { canSee, roleOf } from "./lib/roles";
@@ -26,10 +27,24 @@ import NewPassword from "./pages/NewPassword";
 import PlatformAdmin, { PlatformStandalone } from "./pages/platform/Platform";
 import { LogoMark } from "./components/Logo";
 
+/** Fade out the loading screen from index.html. It stays at least ~0.8s from page start so it doesn't flash. */
+function hideSplash() {
+  const el = document.getElementById("splash");
+  if (!el || el.dataset.hiding) return;
+  el.dataset.hiding = "1";
+  const wait = Math.max(0, 800 - performance.now());
+  window.setTimeout(() => {
+    el.classList.add("splash-hide");
+    window.setTimeout(() => el.remove(), 400);
+  }, wait);
+}
+
 // Hash-based URLs (#/students) so the app works on GitHub Pages without server rewrites.
 export default function App() {
   const { user, loading, recovery } = useAppState();
+  useEffect(() => { if (!loading) hideSplash(); }, [loading]);
   if (loading) {
+    // Fallback if the splash in index.html is already gone.
     return <div className="grid min-h-screen place-items-center"><div className="animate-pulse"><LogoMark /></div></div>;
   }
   if (recovery && user) return <NewPassword />;

@@ -108,10 +108,10 @@ export function Layout() {
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) =>
-                  `mb-0.5 flex items-center gap-3 rounded-lg px-3 py-2 text-[15px] transition-colors ${isActive ? "bg-white/10 font-medium text-white" : "hover:bg-white/5 hover:text-white"}`
+                  `nav-item group relative mb-0.5 flex items-center gap-3 rounded-lg px-3 py-2 text-[15px] transition-all duration-200 ${isActive ? "nav-active bg-white/10 font-medium text-white" : "hover:bg-white/5 hover:text-white"}`
                 }
               >
-                <item.icon size={19} strokeWidth={1.75} />
+                <item.icon size={19} strokeWidth={1.75} className="transition-transform duration-200 group-hover:scale-110" />
                 {t(item.label)}
                 {item.to === "/material" && toGrade > 0 && <span className="ms-auto rounded-full bg-white/15 px-2 text-xs font-semibold text-white" title={t("Answers to grade")}>{toGrade}</span>}
                 {item.to === "/payments" && pendingIp > 0 && <span className="ms-auto rounded-full bg-amber-500 px-2 text-xs font-semibold text-white" title={t("InstaPay payments to check")}>{pendingIp}</span>}
@@ -122,7 +122,7 @@ export function Layout() {
         {platform && (
           <div className="mb-5">
             <div className="px-3 pb-2 text-xs font-semibold tracking-wider text-slate-500 uppercase">ClassCollect</div>
-            <NavLink to="/platform" className={({ isActive }) => `mb-0.5 flex items-center gap-3 rounded-lg px-3 py-2 text-[15px] transition-colors ${isActive ? "bg-white/10 font-medium text-white" : "hover:bg-white/5 hover:text-white"}`}>
+            <NavLink to="/platform" className={({ isActive }) => `group relative mb-0.5 flex items-center gap-3 rounded-lg px-3 py-2 text-[15px] transition-all duration-200 ${isActive ? "nav-active bg-white/10 font-medium text-white" : "hover:bg-white/5 hover:text-white"}`}>
               <ShieldCheck size={19} strokeWidth={1.75} />
               {t("ClassCollect admin")}
               {pendingSubs > 0 && <span className="ms-auto rounded-full bg-amber-500 px-2 text-xs font-semibold text-white">{pendingSubs}</span>}
@@ -146,8 +146,8 @@ export function Layout() {
       <aside className="fixed inset-y-0 start-0 z-30 hidden w-72 lg:block">{sidebar}</aside>
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden">
-          <div className="absolute inset-0 bg-slate-900/60" onClick={() => setOpen(false)} />
-          <div className="absolute inset-y-0 start-0 w-72 max-w-[85vw] shadow-xl">
+          <div className="drawer-fade absolute inset-0 bg-slate-900/60" onClick={() => setOpen(false)} />
+          <div className="drawer-in absolute inset-y-0 start-0 w-72 max-w-[85vw] shadow-xl">
             {sidebar}
             <button className="absolute end-2 top-4 rounded-lg p-2 text-slate-300 hover:bg-white/10" onClick={() => setOpen(false)} aria-label="Close menu"><X size={20} /></button>
           </div>
@@ -174,7 +174,9 @@ export function Layout() {
         </div>
       </header>
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
-        <Outlet />
+        <div key={loc.pathname} className="page-enter">
+          <Outlet />
+        </div>
       </main>
     </div>
   );
