@@ -1,3 +1,4 @@
+import type React from "react";
 import { useI18n } from "../lib/i18n";
 import { fromISO, today } from "../lib/dates";
 import type { Db, Group } from "../lib/types";
@@ -11,22 +12,11 @@ export interface TimetableItem {
   title: string;
   sub: string;
   room: string;
-  /** Same key, same colour (usually the course). */
+  /** Short label at the bottom right, e.g. the group. */
+  tag: string;
   colorKey: string;
 }
 
-const COLORS = [
-  "border-brand-500 bg-brand-50 text-brand-900 dark:bg-brand-500/15 dark:text-brand-100",
-  "border-emerald-500 bg-emerald-50 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-100",
-  "border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-500/15 dark:text-amber-100",
-  "border-sky-500 bg-sky-50 text-sky-900 dark:bg-sky-500/15 dark:text-sky-100",
-  "border-rose-500 bg-rose-50 text-rose-900 dark:bg-rose-500/15 dark:text-rose-100",
-  "border-violet-500 bg-violet-50 text-violet-900 dark:bg-violet-500/15 dark:text-violet-100",
-  "border-teal-500 bg-teal-50 text-teal-900 dark:bg-teal-500/15 dark:text-teal-100",
-];
-
-const HOUR = 112; // px per hour
-const LANE = 84; // px per row of classes
 const DAYS = [6, 0, 1, 2, 3, 4, 5]; // the week starts on Saturday in Egypt
 
 const mins = (hhmm: string) => { const [h, m] = hhmm.split(":").map(Number); return h * 60 + (m || 0); };
@@ -38,79 +28,93 @@ export function timetableFor(db: Db, groups: Group[], show: "instructor" | "grou
     const ins = db.instructors.find((x) => x.id === (g.instructorId ?? c?.instructorId));
     return g.schedule.map((s) => ({
       day: s.day, start: s.start, end: s.end, title: c?.name ?? "—",
-      sub: show === "instructor" ? `${g.name}${ins ? ` · ${ins.name}` : ""}` : g.name,
-      room: g.room, colorKey: g.courseId,
+      sub: show === "instructor" ? (ins?.name ?? "") : "",
+      tag: g.name, room: g.room, colorKey: g.courseId,
     }));
   });
 }
 
-/** A week grid: days down the side, hours across, a box per class. Scrolls sideways on phones. */
+/**
+ * A week table: days down the side, numbered periods across, a box per class
+ * (start | end, group, course, instructor, room). Scrolls sideways on phones.
+ */
 export function Timetable({ items }: { items: TimetableItem[] }) {
   const { t, weekday, time } = useI18n();
   if (!items.length) return <Empty>{t("No classes on your timetable yet.")}</Empty>;
-  const from = Math.floor(Math.min(...items.map((i) => mins(i.start))) / 60);
-  const to = Math.ceil(Math.max(...items.map((i) => mins(i.end))) / 60);
-  const width = (to - from) * HOUR;
-  const keys = [...new Set(items.map((i) => i.colorKey))];
+  // Periods: the spans between every start and end time in the week.
+  const marks = [...new Set(items.flatMap((i) => [mins(i.start), mins(i.end)]))].sort((x, y) => x - y);
+  const periods = marks.slice(0, -1).map((m, k) => ({ from: m, to: marks[k + 1] }));
+  const col = (m: number) => marks.indexOf(m);
   const todayDow = fromISO(today()).getDay();
-  // Friday only shows if something is on it.
   const days = DAYS.filter((d) => d !== 5 || items.some((i) => i.day === 5));
+  const hh = (m: number) => time(`${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`);
 
   return (
-    <div className="overflow-x-auto" data-testid="timetable">
-      <div style={{ width: width + 112 }} className="min-w-full">
-        <div className="flex border-b border-slate-200 dark:border-slate-700">
-          <div className="sticky start-0 z-10 w-28 shrink-0 bg-white dark:bg-slate-900" />
-          <div className="relative h-8" style={{ width }}>
-            {Array.from({ length: to - from }, (_, k) => (
-              <div key={k} className="absolute top-0 h-full border-s border-slate-200 ps-2 pt-1.5 text-xs text-slate-500 dark:border-slate-700"
-                style={{ insetInlineStart: k * HOUR, width: HOUR }}>
-                {time(`${from + k}:00`)}
-              </div>
+    <div className="overflow-x-auto bg-slate-200 p-2 dark:bg-slate-800" data-testid="timetable">
+      <table className="w-full border-separate border-spacing-0 text-xs" style={{ minWidth: 112 + periods.length * 152 }}>
+        <thead>
+          <tr>
+            <th className="sticky start-0 z-10 w-24 bg-slate-200 dark:bg-slate-800" />
+            {periods.map((p, k) => (
+              <th key={k} className="min-w-[9.5rem] border-e border-white/40 bg-sky-700 px-2 py-1.5 text-center font-semibold text-white">
+                <div className="text-sm">{k + 1}</div>
+                <div className="font-normal opacity-80">{hh(p.from)}</div>
+              </th>
             ))}
-          </div>
-        </div>
-        {days.map((d) => {
-          const todays = items.filter((i) => i.day === d).sort((a, b) => mins(a.start) - mins(b.start));
-          // Overlapping classes go on separate lanes.
-          const laneEnds: number[] = [];
-          const placed = todays.map((i) => {
-            let lane = laneEnds.findIndex((e) => e <= mins(i.start));
-            if (lane < 0) { lane = laneEnds.length; laneEnds.push(0); }
-            laneEnds[lane] = mins(i.end);
-            return { i, lane };
-          });
-          const height = Math.max(1, laneEnds.length) * LANE;
-          const isToday = d === todayDow;
-          return (
-            <div key={d} className={`flex border-b border-slate-100 dark:border-slate-800 ${isToday ? "bg-brand-50/40 dark:bg-brand-500/5" : ""}`} data-testid="timetable-day">
-              <div className={`sticky start-0 z-10 flex w-28 shrink-0 flex-col justify-center border-e border-slate-200 px-3 text-sm dark:border-slate-700 ${isToday ? "bg-brand-50 dark:bg-slate-800" : "bg-white dark:bg-slate-900"}`}>
-                <span className={isToday ? "font-semibold text-brand-700 dark:text-white" : "font-medium"}>{weekday(d, "long")}</span>
-                {isToday && <span className="text-xs text-brand-600 dark:text-brand-300">{t("Today")}</span>}
-              </div>
-              <div className="relative" style={{ width, height }}>
-                {Array.from({ length: to - from }, (_, k) => (
-                  <div key={k} className="absolute inset-y-0 border-s border-slate-100 dark:border-slate-800" style={{ insetInlineStart: k * HOUR }} />
-                ))}
-                {placed.map(({ i, lane }, n) => {
-                  const start = mins(i.start) - from * 60;
-                  const len = mins(i.end) - mins(i.start);
-                  return (
-                    <div key={n} data-testid="timetable-class"
-                      className={`absolute overflow-hidden rounded-lg border-s-4 px-2 py-1.5 text-xs leading-snug shadow-sm ${COLORS[keys.indexOf(i.colorKey) % COLORS.length]}`}
-                      style={{ insetInlineStart: (start / 60) * HOUR + 2, width: (len / 60) * HOUR - 4, top: lane * LANE + 4, height: LANE - 8 }}
+          </tr>
+        </thead>
+        <tbody>
+          {days.map((d) => {
+            const todays = items.filter((i) => i.day === d).sort((x, y) => mins(x.start) - mins(y.start));
+            // Classes that overlap go on extra rows of the same day.
+            const lanes: TimetableItem[][] = [];
+            for (const i of todays) {
+              const lane = lanes.find((l) => mins(l[l.length - 1].end) <= mins(i.start));
+              if (lane) lane.push(i); else lanes.push([i]);
+            }
+            if (!lanes.length) lanes.push([]);
+            const isToday = d === todayDow;
+            return lanes.map((lane, li) => {
+              const cells: React.ReactNode[] = [];
+              let c = 0;
+              for (const i of lane) {
+                const s = col(mins(i.start)), e = col(mins(i.end));
+                for (; c < s; c++) cells.push(<td key={`e${c}`} className="border-e border-b border-slate-300/60 bg-slate-200 dark:border-slate-700 dark:bg-slate-800" />);
+                cells.push(
+                  <td key={`c${s}`} colSpan={e - s} className="border-b border-slate-300/60 p-1 align-top dark:border-slate-700">
+                    <div className="h-full border border-slate-400 bg-white text-center text-slate-900 dark:border-slate-500 dark:bg-slate-900 dark:text-slate-100" data-testid="timetable-class"
                       title={`${i.title} · ${i.sub} · ${time(i.start)}–${time(i.end)}${i.room ? ` · ${i.room}` : ""}`}>
-                      <div className="truncate font-semibold" dir="auto">{i.title}</div>
-                      <div className="truncate opacity-80" dir="auto">{i.sub}</div>
-                      <div className="truncate opacity-80">{time(i.start)}–{time(i.end)}{i.room && <> · {i.room}</>}</div>
+                      <div className="grid grid-cols-2 border-b border-slate-400 dark:border-slate-500">
+                        <span className="border-e border-slate-400 px-1 py-0.5 dark:border-slate-500">{time(i.start)}</span>
+                        <span className="px-1 py-0.5">{time(i.end)}</span>
+                      </div>
+                      <div className={`px-1 pt-1 font-bold ${i.sub ? "" : "border-b border-slate-400 pb-1 dark:border-slate-500"}`} dir="auto">{i.title}</div>
+                      {i.sub && <div className="border-b border-slate-400 px-1 pb-1 text-slate-600 dark:border-slate-500 dark:text-slate-300" dir="auto">{i.sub}</div>}
+                      <div className="grid grid-cols-2">
+                        <span className="truncate border-e border-slate-400 px-1 py-0.5 dark:border-slate-500" dir="auto">{i.room || "—"}</span>
+                        <span className="truncate px-1 py-0.5" dir="auto">{i.tag}</span>
+                      </div>
                     </div>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+                  </td>,
+                );
+                c = e;
+              }
+              for (; c < periods.length; c++) cells.push(<td key={`e${c}`} className="border-e border-b border-slate-300/60 bg-slate-200 dark:border-slate-700 dark:bg-slate-800" />);
+              return (
+                <tr key={`${d}-${li}`} className="h-14" data-testid={li === 0 ? "timetable-day" : undefined}>
+                  {li === 0 && (
+                    <th rowSpan={lanes.length} className={`sticky start-0 z-10 border-b border-white/40 px-2 text-center text-sm font-semibold text-white ${isToday ? "bg-sky-900" : "bg-sky-700"}`}>
+                      {weekday(d, "long")}
+                      {isToday && <div className="text-xs font-normal opacity-80">{t("Today")}</div>}
+                    </th>
+                  )}
+                  {cells}
+                </tr>
+              );
+            });
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }

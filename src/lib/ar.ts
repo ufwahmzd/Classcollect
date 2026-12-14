@@ -912,4 +912,5 @@ export const AR: Record<string, string> = {
   "All classes": "كل المحاضرات",
   "Rooms": "القاعات",
   "Show": "عرض",
+  "Room {r}": "قاعة {r}",
 };
