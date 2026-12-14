@@ -19,6 +19,7 @@ import SettingsPage from "./pages/Settings";
 import ReceiptPage from "./pages/Receipt";
 import Portal from "./pages/portal/Portal";
 import InvitedSignup from "./pages/portal/Signup";
+import Teacher from "./pages/teacher/Teacher";
 import CreateCenter from "./pages/CreateCenter";
 import NewPassword from "./pages/NewPassword";
 import { LogoMark } from "./components/Logo";
@@ -35,10 +36,12 @@ export default function App() {
       <Routes>
         {!user && <Route path="/portal/signup" element={<InvitedSignup />} />}
         {!user && <Route path="/join" element={<InvitedSignup staff />} />}
+        {!user && <Route path="/teach/signup" element={<InvitedSignup instructor />} />}
         {!user && <Route path="/signup" element={<CreateCenter />} />}
         {!user && <Route path="*" element={<Login />} />}
         {user && <Route path="/receipt/:id" element={<ReceiptPage />} />}
         {user?.kind === "student" && <Route path="*" element={<Portal />} />}
+        {user?.kind === "instructor" && <Route path="*" element={<Teacher />} />}
         {user?.kind === "staff" && (
           <Route element={<Layout />}>
             <Route index element={<Dashboard />} />

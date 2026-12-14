@@ -9,8 +9,11 @@
 --   centers      one row per training center; `data` holds the center settings.
 --   records      every other record (students, courses, payments, …), one row
 --                each, as JSON in `data`. `collection` says what kind it is.
---   memberships  links a signed-in user (auth.users) to one center, either as a
---                staff member or as a student.
+--   memberships  links a signed-in user (auth.users) to one center, as a staff
+--                member, a student or an instructor.
+--   storage      course files live in the private "course-files" bucket:
+--                <center>/m/<material>/<file>            material from the instructor
+--                <center>/s/<material>/<student>/<file>  a student's answer
 --
 -- Security, enforced here rather than in the browser:
 --   * Row level security: staff only ever touch their own center.
@@ -19,6 +22,9 @@
 --     fields that only the server may set can't be tampered with.
 --   * Students have no direct table access at all: they get a trimmed copy of
 --     their own data from cc_portal().
+--   * Instructors have no table access either: cc_teacher() gives them their
+--     courses and students (no money), and only they post course material.
+--   * A student sees a course's material only after paying (cc_material_open).
 
 create extension if not exists pgcrypto;
 
@@ -34,7 +40,8 @@ create table if not exists public.records (
   center_id uuid not null references public.centers (id) on delete cascade,
   collection text not null check (collection in (
     'staff', 'instructors', 'courses', 'groups', 'students', 'enrollments',
-    'installments', 'payments', 'sessions', 'expenses', 'paymentRequests')),
+    'installments', 'payments', 'sessions', 'expenses', 'paymentRequests',
+    'materials', 'submissions')),
   id text not null check (length(id) between 1 and 64),
   data jsonb not null,
   -- Filled in by a trigger from `data`.
@@ -54,7 +61,8 @@ create unique index if not exists records_receipt_no_idx
 alter table public.records drop constraint if exists records_collection_check;
 alter table public.records add constraint records_collection_check check (collection in (
   'staff', 'instructors', 'courses', 'groups', 'students', 'enrollments',
-  'installments', 'payments', 'sessions', 'expenses', 'paymentRequests'));
+  'installments', 'payments', 'sessions', 'expenses', 'paymentRequests',
+  'materials', 'submissions'));
 -- One InstaPay transaction can only be reported once per center.
 create unique index if not exists records_instapay_ref_idx
   on public.records (center_id, upper(data ->> 'reference'))
@@ -63,11 +71,13 @@ create unique index if not exists records_instapay_ref_idx
 create table if not exists public.memberships (
   user_id uuid primary key references auth.users (id) on delete cascade,
   center_id uuid not null references public.centers (id) on delete cascade,
-  kind text not null check (kind in ('staff', 'student')),
-  record_id text not null, -- the staff or student record this account belongs to
+  kind text not null check (kind in ('staff', 'student', 'instructor')),
+  record_id text not null, -- the staff, student or instructor record this account belongs to
   created_at timestamptz not null default now(),
   unique (center_id, kind, record_id)
 );
+alter table public.memberships drop constraint if exists memberships_kind_check;
+alter table public.memberships add constraint memberships_kind_check check (kind in ('staff', 'student', 'instructor'));
 
 -- ---------------------------------------------------------------- older versions
 -- Version 1 let students read the tables directly; they now use cc_portal().
@@ -148,6 +158,16 @@ language sql stable set search_path = '' as $$
   select exists (select 1 from public.records where center_id = cid and collection = col and id = rid)
 $$;
 
+-- A list of up to 10 files: { path, name, size, type }.
+create or replace function public.cc_files_ok(f jsonb) returns boolean
+language sql immutable set search_path = '' as $$
+  select jsonb_typeof(f) = 'array' and jsonb_array_length(f) <= 10 and not exists (
+    select 1 from jsonb_array_elements(f) x
+    where not coalesce((jsonb_typeof(x) = 'object'
+      and public.cc_text(x, 'path', 300) and public.cc_text(x, 'name', 200) and length(x ->> 'name') > 0
+      and public.cc_text(x, 'type', 120) and public.cc_num(x, 'size') between 0 and 52428800), false))
+$$;
+
 -- ---------------------------------------------------------------- record triggers
 
 -- Validate every record and keep student_id / group_id in step with the JSON.
@@ -222,9 +242,22 @@ begin
         and d ->> 'commissionType' in ('fixed', 'percent')
         and public.cc_num(d, 'commissionValue') >= 0
         and (d ->> 'commissionType' = 'fixed' or public.cc_num(d, 'commissionValue') <= 100)
-        and public.cc_num(d, 'paidOut') >= 0), false) then
+        and public.cc_num(d, 'paidOut') >= 0
+        and coalesce(d ->> 'portal', 'none') in ('none', 'invited', 'active')
+        and (d ->> 'email' = '' or public.cc_is_email(d ->> 'email'))), false) then
       raise exception 'CC_INVALID: instructor';
     end if;
+    if by_user and d ->> 'portal' = 'active' and (tg_op = 'INSERT' or coalesce(old.data ->> 'portal', 'none') <> 'active') then
+      raise exception 'CC_FORBIDDEN: an instructor account is turned on by the instructor signing up';
+    end if;
+    if by_user and d ->> 'portal' = 'invited' and coalesce(d ->> 'email', '') = '' then
+      raise exception 'CC_INVALID: an invited instructor needs an email';
+    end if;
+    if by_user and tg_op = 'UPDATE' and old.data ->> 'portal' = 'active' and d ->> 'portal' = 'active'
+       and lower(d ->> 'email') <> lower(old.data ->> 'email') then
+      raise exception 'CC_FORBIDDEN: an active instructor''s email can''t be changed';
+    end if;
+    new.data := d - 'portalPassword';
 
   when 'courses' then
     if not coalesce((public.cc_text(d, 'name', 200) and length(trim(d ->> 'name')) > 0
@@ -304,6 +337,39 @@ begin
       raise exception 'CC_INVALID: expense';
     end if;
 
+  when 'materials' then
+    -- Posted only through cc_save_material() by the course's instructor.
+    if by_user then
+      raise exception 'CC_FORBIDDEN: course material is posted by the instructor';
+    end if;
+    if not coalesce((public.cc_exists(new.center_id, 'courses', d ->> 'courseId')
+        and (jsonb_typeof(d -> 'groupId') = 'null' or exists (select 1 from public.records g where g.center_id = new.center_id
+             and g.collection = 'groups' and g.id = d ->> 'groupId' and g.data ->> 'courseId' = d ->> 'courseId'))
+        and d ->> 'kind' in ('material', 'assignment')
+        and public.cc_text(d, 'title', 200) and length(trim(d ->> 'title')) > 0
+        and public.cc_text(d, 'body', 5000)
+        and public.cc_text(d, 'link', 500) and (d ->> 'link' = '' or d ->> 'link' ~* '^https?://[^\s]+$')
+        and public.cc_files_ok(d -> 'files')
+        and public.cc_exists(new.center_id, 'instructors', d ->> 'instructorId')
+        and (d ->> 'kind' = 'material' or ((not d ? 'dueDate' or jsonb_typeof(d -> 'dueDate') = 'null' or public.cc_is_date(d ->> 'dueDate'))
+             and public.cc_num(d, 'maxScore') between 1 and 1000))), false) then
+      raise exception 'CC_INVALID: course material';
+    end if;
+
+  when 'submissions' then
+    -- Handed in only through cc_submit_assignment(); graded through cc_grade_submission().
+    if by_user then
+      raise exception 'CC_FORBIDDEN: answers are handed in by the student';
+    end if;
+    if not coalesce((public.cc_exists(new.center_id, 'materials', d ->> 'materialId')
+        and public.cc_exists(new.center_id, 'students', d ->> 'studentId')
+        and public.cc_files_ok(d -> 'files')
+        and public.cc_text(d, 'note', 2000)
+        and (not d ? 'score' or public.cc_num(d, 'score') >= 0)
+        and coalesce(public.cc_text(d, 'feedback', 2000), true)), false) then
+      raise exception 'CC_INVALID: assignment answer';
+    end if;
+
   when 'paymentRequests' then
     -- Created only by cc_submit_payment(); staff can only approve or reject.
     if not coalesce((public.cc_exists(new.center_id, 'students', d ->> 'studentId')
@@ -350,11 +416,13 @@ begin
     when 'payments' then (select e.student_id from public.records e where e.center_id = new.center_id
                           and e.collection = 'enrollments' and e.id = new.data ->> 'enrollmentId')
     when 'paymentRequests' then new.data ->> 'studentId'
+    when 'submissions' then new.data ->> 'studentId'
     else null end;
   new.group_id := case new.collection
     when 'groups' then new.id
     when 'enrollments' then new.data ->> 'groupId'
     when 'sessions' then new.data ->> 'groupId'
+    when 'materials' then new.data ->> 'groupId'
     else null end;
   return new;
 end $$;
@@ -394,6 +462,8 @@ begin
     delete from public.memberships where center_id = old.center_id and kind = 'student' and record_id = old.id;
   elsif old.collection = 'staff' and tg_op = 'DELETE' then
     delete from public.memberships where center_id = old.center_id and kind = 'staff' and record_id = old.id;
+  elsif old.collection = 'instructors' and (tg_op = 'DELETE' or coalesce(new.data ->> 'portal', '') <> 'active') then
+    delete from public.memberships where center_id = old.center_id and kind = 'instructor' and record_id = old.id;
   end if;
   return null;
 end $$;
@@ -427,6 +497,9 @@ begin
       and (d -> 'instapay' ->> 'enabled' = 'false' or length(trim(d -> 'instapay' ->> 'address')) > 0)), false) then
     raise exception 'CC_INVALID: InstaPay settings';
   end if;
+  if d ? 'materialsAccess' and coalesce(d ->> 'materialsAccess' not in ('paid', 'paid-up'), true) then
+    raise exception 'CC_INVALID: material access setting';
+  end if;
   if current_user = 'authenticated' then
     -- A screen opened before someone else recorded a payment holds an older
     -- counter. Keep the newer one rather than refusing the whole save; the
@@ -454,7 +527,7 @@ create trigger cc_centers_check before update on public.centers
 
 -- Sign-up is open to two kinds of people: someone creating a new center
 -- (they send center_name with the sign-up), and someone a center invited
--- (their email is on an invited staff member or student). Anyone else is refused.
+-- (their email is on an invited staff member, student or instructor). Anyone else is refused.
 create or replace function public.cc_check_signup() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -468,7 +541,8 @@ begin
     select 1 from public.records r
     where lower(trim(r.data ->> 'email')) = lower(trim(new.email))
       and ((r.collection = 'staff' and r.data ->> 'status' = 'invited')
-        or (r.collection = 'students' and r.data ->> 'portal' = 'invited'))
+        or (r.collection = 'students' and r.data ->> 'portal' = 'invited')
+        or (r.collection = 'instructors' and r.data ->> 'portal' = 'invited'))
   ) then
     return new;
   end if;
@@ -534,6 +608,17 @@ begin
           insert into public.memberships (user_id, center_id, kind, record_id) values (uid, cid, 'student', rid);
           update public.records set data = data || '{"portal":"active"}'
             where records.center_id = cid and collection = 'students' and id = rid;
+        else
+          -- 4. Invited instructor.
+          select r.center_id, r.id into cid, rid from public.records r
+          where r.collection = 'instructors' and r.data ->> 'portal' = 'invited'
+            and lower(trim(r.data ->> 'email')) = lower(trim(u.email))
+          order by r.updated_at desc limit 1;
+          if found then
+            insert into public.memberships (user_id, center_id, kind, record_id) values (uid, cid, 'instructor', rid);
+            update public.records set data = data || '{"portal":"active"}'
+              where records.center_id = cid and collection = 'instructors' and id = rid;
+          end if;
         end if;
       end if;
     end if;
@@ -568,8 +653,15 @@ begin
 
   return jsonb_build_object(
     'center', (select jsonb_build_object('name', c.data -> 'name', 'address', c.data -> 'address', 'phone', c.data -> 'phone',
-                 'defaultLang', c.data -> 'defaultLang', 'receiptFooter', c.data -> 'receiptFooter')
+                 'defaultLang', c.data -> 'defaultLang', 'receiptFooter', c.data -> 'receiptFooter',
+                 'materialsAccess', coalesce(c.data -> 'materialsAccess', '"paid"'))
                from public.centers c where c.id = m.center_id),
+    -- Only the material of courses the student has paid for.
+    'materials', (select coalesce(jsonb_agg(r.data), '[]') from public.records r
+                  where r.center_id = m.center_id and r.collection = 'materials'
+                    and public.cc_material_open(m.center_id, m.record_id, r.data)),
+    'submissions', (select coalesce(jsonb_agg(r.data), '[]') from public.records r
+                    where r.center_id = m.center_id and r.collection = 'submissions' and r.student_id = m.record_id),
     'students', (select coalesce(jsonb_agg(r.data - 'notes' - 'portalPassword'), '[]') from public.records r
                  where r.center_id = m.center_id and r.collection = 'students' and r.id = m.record_id),
     'enrollments', (select coalesce(jsonb_agg(r.data), '[]') from public.records r
@@ -648,6 +740,248 @@ begin
   return rid;
 end $$;
 
+-- ---------------------------------------------------------------- course material
+
+-- Whether this student has paid enough to open a piece of course material
+-- (same rule as materialAccess() in src/lib/logic.ts). They need an enrollment
+-- that isn't withdrawn in a group the material is for, and:
+--   center setting 'paid' (default): a payment made (or a free course) and no
+--     installment overdue;
+--   center setting 'paid-up': the course fully paid.
+create or replace function public.cc_material_open(cid uuid, sid text, mat jsonb) returns boolean
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  e public.records;
+  paid numeric;
+  price numeric;
+  mode text;
+  today date := (now() at time zone 'Africa/Cairo')::date;
+begin
+  select coalesce(c.data ->> 'materialsAccess', 'paid') into mode from public.centers c where c.id = cid;
+  for e in
+    select r.* from public.records r
+    join public.records g on g.center_id = r.center_id and g.collection = 'groups' and g.id = r.group_id
+    where r.center_id = cid and r.collection = 'enrollments' and r.student_id = sid
+      and r.data ->> 'status' <> 'withdrawn'
+      and g.data ->> 'courseId' = mat ->> 'courseId'
+      and (jsonb_typeof(mat -> 'groupId') = 'null' or g.id = mat ->> 'groupId')
+  loop
+    price := coalesce(public.cc_num(e.data, 'agreedPrice'), 0);
+    select coalesce(sum(public.cc_num(p.data, 'amount')), 0) into paid from public.records p
+      where p.center_id = cid and p.collection = 'payments' and p.data ->> 'enrollmentId' = e.id;
+    if mode = 'paid-up' then
+      if paid >= price - 0.005 then return true; end if;
+    elsif (price <= 0 or paid > 0) and not exists (
+        -- Payments settle installments in due-date order, so one is overdue
+        -- when everything due up to a past date adds up to more than was paid.
+        select 1 from public.records i
+        where i.center_id = cid and i.collection = 'installments' and i.data ->> 'enrollmentId' = e.id
+          and (i.data ->> 'dueDate')::date < today
+          and (select sum(public.cc_num(j.data, 'amount')) from public.records j
+               where j.center_id = cid and j.collection = 'installments' and j.data ->> 'enrollmentId' = e.id
+                 and j.data ->> 'dueDate' <= i.data ->> 'dueDate') > paid + 0.005) then
+      return true;
+    end if;
+  end loop;
+  return false;
+end $$;
+
+-- The signed-in instructor: membership, or nothing.
+create or replace function public.cc_me_instructor() returns public.memberships
+language sql stable security definer set search_path = '' as $$
+  select * from public.memberships where user_id = auth.uid() and kind = 'instructor'
+$$;
+
+-- Groups an instructor teaches: their own, plus groups with no instructor of
+-- the courses they lead.
+create or replace function public.cc_teacher_groups(cid uuid, iid text) returns text[]
+language sql stable security definer set search_path = '' as $$
+  select coalesce(array_agg(g.id), '{}') from public.records g
+  left join public.records c on c.center_id = g.center_id and c.collection = 'courses' and c.id = g.data ->> 'courseId'
+  where g.center_id = cid and g.collection = 'groups'
+    and (g.data ->> 'instructorId' = iid or (jsonb_typeof(g.data -> 'instructorId') = 'null' and c.data ->> 'instructorId' = iid))
+$$;
+
+-- Whether an instructor may manage a piece of material (or grade answers to it):
+-- they lead the course, or it was posted for one of their groups.
+create or replace function public.cc_teaches(cid uuid, iid text, mat jsonb) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select mat ->> 'instructorId' = iid
+    or exists (select 1 from public.records c where c.center_id = cid and c.collection = 'courses'
+               and c.id = mat ->> 'courseId' and c.data ->> 'instructorId' = iid)
+    or (jsonb_typeof(mat -> 'groupId') <> 'null' and mat ->> 'groupId' = any (public.cc_teacher_groups(cid, iid)))
+$$;
+
+-- Everything an instructor's page shows: their courses and groups, the
+-- names of their students (nothing about money), the material and the
+-- answers handed in.
+create or replace function public.cc_teacher() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  m public.memberships := public.cc_me_instructor();
+  groups_ text[];
+  courses_ text[];
+begin
+  if m.user_id is null then return null; end if;
+  groups_ := public.cc_teacher_groups(m.center_id, m.record_id);
+  select coalesce(array_agg(distinct x), '{}') into courses_ from (
+    select r.data ->> 'courseId' x from public.records r where r.center_id = m.center_id and r.collection = 'groups' and r.id = any (groups_)
+    union select r.id from public.records r where r.center_id = m.center_id and r.collection = 'courses' and r.data ->> 'instructorId' = m.record_id
+  ) t;
+  return jsonb_build_object(
+    'center', (select jsonb_build_object('name', c.data -> 'name', 'address', c.data -> 'address', 'phone', c.data -> 'phone',
+                 'defaultLang', c.data -> 'defaultLang') from public.centers c where c.id = m.center_id),
+    'instructors', (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'name', r.data -> 'name', 'email', r.data -> 'email', 'portal', r.data -> 'portal')), '[]')
+                    from public.records r where r.center_id = m.center_id and r.collection = 'instructors' and r.id = m.record_id),
+    'courses', (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'name', r.data -> 'name', 'description', r.data -> 'description',
+                  'durationWeeks', r.data -> 'durationWeeks', 'instructorId', r.data -> 'instructorId', 'price', 0)), '[]')
+                from public.records r where r.center_id = m.center_id and r.collection = 'courses' and r.id = any (courses_)),
+    'groups', (select coalesce(jsonb_agg(r.data), '[]') from public.records r
+               where r.center_id = m.center_id and r.collection = 'groups' and r.id = any (groups_)),
+    'enrollments', (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'studentId', r.data -> 'studentId', 'groupId', r.data -> 'groupId',
+                      'status', r.data -> 'status', 'enrolledAt', r.data -> 'enrolledAt', 'agreedPrice', 0)), '[]')
+                    from public.records r where r.center_id = m.center_id and r.collection = 'enrollments'
+                      and r.group_id = any (groups_) and r.data ->> 'status' <> 'withdrawn'),
+    'students', (select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'name', s.data -> 'name', 'phone', '', 'email', '',
+                   'status', s.data -> 'status', 'registeredAt', s.data -> 'registeredAt', 'notes', '', 'portal', 'none')), '[]')
+                 from public.records s where s.center_id = m.center_id and s.collection = 'students' and s.id in (
+                   select r.student_id from public.records r where r.center_id = m.center_id and r.collection = 'enrollments'
+                     and r.group_id = any (groups_) and r.data ->> 'status' <> 'withdrawn')),
+    'materials', (select coalesce(jsonb_agg(r.data), '[]') from public.records r
+                  where r.center_id = m.center_id and r.collection = 'materials' and r.data ->> 'courseId' = any (courses_)
+                    and public.cc_teaches(m.center_id, m.record_id, r.data)),
+    'submissions', (select coalesce(jsonb_agg(s.data), '[]') from public.records s
+                    join public.records r on r.center_id = s.center_id and r.collection = 'materials' and r.id = s.data ->> 'materialId'
+                    where s.center_id = m.center_id and s.collection = 'submissions'
+                      and public.cc_teaches(m.center_id, m.record_id, r.data))
+  );
+end $$;
+
+-- True when every file in the list was uploaded to the given folder.
+create or replace function public.cc_files_in(f jsonb, folder text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select not exists (
+    select 1 from jsonb_array_elements(f) x
+    where left(x ->> 'path', length(folder)) <> folder
+       or x ->> 'path' like '%..%'
+       or not exists (select 1 from storage.objects o where o.bucket_id = 'course-files' and o.name = x ->> 'path'))
+$$;
+
+-- An instructor posts or edits material or an assignment. Course-wide posts
+-- need them to lead the course; otherwise it must be one of their groups.
+create or replace function public.cc_save_material(p jsonb) returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  m public.memberships := public.cc_me_instructor();
+  old_ public.records;
+  rid text := p ->> 'id';
+  gid text := nullif(p ->> 'groupId', '');
+  kind_ text := p ->> 'kind';
+  now_ text := to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+  d jsonb;
+begin
+  if m.user_id is null then raise exception 'CC_FORBIDDEN: only instructors post course material'; end if;
+  if rid is null or rid !~ '^mat_[a-z0-9]{6,30}$' then raise exception 'CC_INVALID: material id'; end if;
+  select * into old_ from public.records where center_id = m.center_id and collection = 'materials' and id = rid;
+  if found then
+    if old_.data ->> 'instructorId' <> m.record_id then raise exception 'CC_FORBIDDEN: you can only edit your own posts'; end if;
+    kind_ := old_.data ->> 'kind'; -- material stays material, an assignment stays an assignment
+  end if;
+  if gid is null then
+    if not exists (select 1 from public.records c where c.center_id = m.center_id and c.collection = 'courses'
+                   and c.id = p ->> 'courseId' and c.data ->> 'instructorId' = m.record_id) then
+      raise exception 'CC_FORBIDDEN: only the course''s instructor can post for the whole course';
+    end if;
+  elsif not (gid = any (public.cc_teacher_groups(m.center_id, m.record_id))) then
+    raise exception 'CC_FORBIDDEN: you don''t teach this group';
+  end if;
+  if not public.cc_files_ok(p -> 'files') or not public.cc_files_in(p -> 'files', m.center_id::text || '/m/' || rid || '/') then
+    raise exception 'CC_INVALID: files';
+  end if;
+  d := jsonb_build_object('id', rid, 'courseId', p ->> 'courseId', 'groupId', to_jsonb(gid), 'kind', kind_,
+    'title', left(trim(coalesce(p ->> 'title', '')), 200), 'body', left(coalesce(p ->> 'body', ''), 5000),
+    'link', trim(coalesce(p ->> 'link', '')), 'files', p -> 'files', 'instructorId', m.record_id,
+    'createdAt', coalesce(old_.data ->> 'createdAt', now_), 'updatedAt', now_);
+  if kind_ = 'assignment' then
+    d := d || jsonb_build_object('dueDate', to_jsonb(nullif(p ->> 'dueDate', '')), 'maxScore', p -> 'maxScore');
+  end if;
+  insert into public.records (center_id, collection, id, data) values (m.center_id, 'materials', rid, d)
+    on conflict (center_id, collection, id) do update set data = excluded.data;
+  return rid;
+end $$;
+
+-- An instructor removes their own post and the answers handed in for it.
+-- (The app deletes the files first, while the post still says who may.)
+create or replace function public.cc_delete_material(p_id text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  m public.memberships := public.cc_me_instructor();
+begin
+  if m.user_id is null or not exists (select 1 from public.records where center_id = m.center_id and collection = 'materials'
+      and id = p_id and data ->> 'instructorId' = m.record_id) then
+    raise exception 'CC_FORBIDDEN: you can only delete your own posts';
+  end if;
+  delete from public.records where center_id = m.center_id and collection = 'submissions' and data ->> 'materialId' = p_id;
+  delete from public.records where center_id = m.center_id and collection = 'materials' and id = p_id;
+end $$;
+
+-- An instructor grades an answer (score from 0 to the assignment's maximum).
+create or replace function public.cc_grade_submission(p_id text, p_score numeric, p_feedback text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  m public.memberships := public.cc_me_instructor();
+  s public.records;
+  mat public.records;
+begin
+  if m.user_id is null then raise exception 'CC_FORBIDDEN: only instructors grade'; end if;
+  select * into s from public.records where center_id = m.center_id and collection = 'submissions' and id = p_id;
+  if not found then raise exception 'CC_INVALID: answer not found'; end if;
+  select * into mat from public.records where center_id = m.center_id and collection = 'materials' and id = s.data ->> 'materialId';
+  if not public.cc_teaches(m.center_id, m.record_id, mat.data) then raise exception 'CC_FORBIDDEN: not your course'; end if;
+  if p_score is not null and (p_score < 0 or p_score > public.cc_num(mat.data, 'maxScore') or p_score <> round(p_score, 2)) then
+    raise exception 'CC_INVALID: score';
+  end if;
+  update public.records set data = (data - 'score' - 'feedback' - 'gradedAt')
+      || case when p_score is null then '{}'::jsonb else jsonb_build_object('score', p_score) end
+      || jsonb_build_object('feedback', left(coalesce(p_feedback, ''), 2000),
+                            'gradedAt', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+    where center_id = m.center_id and collection = 'submissions' and id = p_id;
+end $$;
+
+-- A student hands in (or replaces) their answer to an assignment of a course
+-- they've paid for. Once graded it can't be changed.
+create or replace function public.cc_submit_assignment(p_material text, p_files jsonb, p_note text) returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  m public.memberships;
+  mat public.records;
+  rid text;
+begin
+  select * into m from public.memberships where user_id = auth.uid() and kind = 'student';
+  if not found then raise exception 'CC_FORBIDDEN: only students hand in answers'; end if;
+  select * into mat from public.records where center_id = m.center_id and collection = 'materials' and id = p_material;
+  if not found or mat.data ->> 'kind' <> 'assignment' then raise exception 'CC_INVALID: assignment not found'; end if;
+  if not public.cc_material_open(m.center_id, m.record_id, mat.data) then
+    raise exception 'CC_FORBIDDEN: course material is locked until the course is paid';
+  end if;
+  rid := 'sub_' || substr(md5(p_material || '/' || m.record_id), 1, 16);
+  if exists (select 1 from public.records where center_id = m.center_id and collection = 'submissions' and id = rid and data ? 'gradedAt') then
+    raise exception 'CC_INVALID: already graded';
+  end if;
+  if not public.cc_files_ok(p_files)
+     or not public.cc_files_in(p_files, m.center_id::text || '/s/' || p_material || '/' || m.record_id || '/') then
+    raise exception 'CC_INVALID: files';
+  end if;
+  if jsonb_array_length(p_files) = 0 and length(trim(coalesce(p_note, ''))) = 0 then
+    raise exception 'CC_INVALID: empty answer';
+  end if;
+  insert into public.records (center_id, collection, id, data) values (m.center_id, 'submissions', rid, jsonb_build_object(
+    'id', rid, 'materialId', p_material, 'studentId', m.record_id, 'files', p_files, 'note', left(coalesce(p_note, ''), 2000),
+    'submittedAt', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')))
+  on conflict (center_id, collection, id) do update set data = excluded.data;
+  return rid;
+end $$;
+
 -- Only signed-in users may call the app's functions; internal helpers are
 -- not callable through the API at all.
 revoke all on function public.cc_claim() from public, anon;
@@ -658,6 +992,22 @@ grant execute on function public.cc_claim() to authenticated;
 grant execute on function public.cc_portal() to authenticated;
 revoke all on function public.cc_submit_payment(text, numeric, text, text, date) from public, anon;
 grant execute on function public.cc_submit_payment(text, numeric, text, text, date) to authenticated;
+revoke all on function public.cc_teacher() from public, anon;
+revoke all on function public.cc_save_material(jsonb) from public, anon;
+revoke all on function public.cc_delete_material(text) from public, anon;
+revoke all on function public.cc_grade_submission(text, numeric, text) from public, anon;
+revoke all on function public.cc_submit_assignment(text, jsonb, text) from public, anon;
+grant execute on function public.cc_teacher() to authenticated;
+grant execute on function public.cc_save_material(jsonb) to authenticated;
+grant execute on function public.cc_delete_material(text) to authenticated;
+grant execute on function public.cc_grade_submission(text, numeric, text) to authenticated;
+grant execute on function public.cc_submit_assignment(text, jsonb, text) to authenticated;
+-- Helpers: not callable through the API.
+revoke all on function public.cc_material_open(uuid, text, jsonb) from public, anon, authenticated;
+revoke all on function public.cc_me_instructor() from public, anon, authenticated;
+revoke all on function public.cc_teacher_groups(uuid, text) from public, anon, authenticated;
+revoke all on function public.cc_teaches(uuid, text, jsonb) from public, anon, authenticated;
+revoke all on function public.cc_files_in(jsonb, text) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------- access rules
 
@@ -700,3 +1050,85 @@ create policy "staff delete records" on public.records for delete to authenticat
 drop policy if exists "read own membership" on public.memberships;
 create policy "read own membership" on public.memberships for select to authenticated
   using (user_id = auth.uid());
+
+-- ---------------------------------------------------------------- course files
+-- A private bucket: files are only reachable through short-lived signed links
+-- that the rules below allow.
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('course-files', 'course-files', false, 52428800, array[
+  'application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'text/csv', 'text/plain', 'image/png', 'image/jpeg', 'image/gif', 'image/webp',
+  'audio/mpeg', 'audio/mp4', 'video/mp4', 'application/zip'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+-- Who may read ('select'), add ('insert') or remove ('delete') a file.
+--   <center>/m/<material>/<file>            staff read; owners and admins remove;
+--                                           the material's instructor adds and
+--                                           removes; paid-up students read
+--   <center>/s/<material>/<student>/<file>  the student adds, reads and removes
+--                                           until graded; staff and the
+--                                           instructor read; the post's author
+--                                           removes them with the post
+create or replace function public.cc_file_access(p_name text, p_op text) returns boolean
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  parts text[] := string_to_array(p_name, '/');
+  cid uuid;
+  m public.memberships;
+  mat public.records;
+  graded boolean;
+begin
+  if p_name !~ '^[0-9a-f-]{36}/(m/mat_[a-z0-9]{6,30}/[^/]+|s/mat_[a-z0-9]{6,30}/[A-Za-z0-9_]{1,64}/[^/]+)$' or p_name like '%..%' then
+    return false;
+  end if;
+  cid := parts[1]::uuid;
+  select * into m from public.memberships where user_id = auth.uid() and center_id = cid;
+  if not found then return false; end if;
+  select * into mat from public.records where center_id = cid and collection = 'materials' and id = parts[3];
+
+  if m.kind = 'staff' then
+    return p_op = 'select' or (p_op = 'delete' and coalesce(public.cc_role(), '') in ('owner', 'admin'));
+  end if;
+
+  if m.kind = 'instructor' then
+    if parts[2] = 'm' then
+      -- Before a new post is saved its files have no post yet: the folder is
+      -- free to the instructor uploading them.
+      if mat.id is null then return p_op in ('insert', 'select', 'delete'); end if;
+      if p_op = 'select' then return public.cc_teaches(cid, m.record_id, mat.data); end if;
+      return mat.data ->> 'instructorId' = m.record_id;
+    end if;
+    -- Answers: read by those who teach it; removed with the post by its author.
+    if mat.id is null then return false; end if;
+    if p_op = 'select' then return public.cc_teaches(cid, m.record_id, mat.data); end if;
+    return p_op = 'delete' and mat.data ->> 'instructorId' = m.record_id;
+  end if;
+
+  -- Student
+  if mat.id is null then return false; end if;
+  if parts[2] = 'm' then
+    return p_op = 'select' and public.cc_material_open(cid, m.record_id, mat.data);
+  end if;
+  if parts[4] <> m.record_id then return false; end if;
+  if p_op = 'select' then return true; end if;
+  select coalesce(bool_or(r.data ? 'gradedAt'), false) into graded from public.records r
+    where r.center_id = cid and r.collection = 'submissions' and r.data ->> 'materialId' = mat.id and r.student_id = m.record_id;
+  return not graded and mat.data ->> 'kind' = 'assignment' and public.cc_material_open(cid, m.record_id, mat.data);
+end $$;
+
+revoke all on function public.cc_file_access(text, text) from public, anon;
+grant execute on function public.cc_file_access(text, text) to authenticated;
+
+drop policy if exists "course files read" on storage.objects;
+create policy "course files read" on storage.objects for select to authenticated
+  using (bucket_id = 'course-files' and public.cc_file_access(name, 'select'));
+drop policy if exists "course files add" on storage.objects;
+create policy "course files add" on storage.objects for insert to authenticated
+  with check (bucket_id = 'course-files' and public.cc_file_access(name, 'insert'));
+drop policy if exists "course files remove" on storage.objects;
+create policy "course files remove" on storage.objects for delete to authenticated
+  using (bucket_id = 'course-files' and public.cc_file_access(name, 'delete'));

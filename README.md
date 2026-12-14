@@ -78,6 +78,28 @@ reason.
 > automatically, so a person at the center confirms each one. The server
 > stops the same reference being used twice and payments above what's owed.
 
+**For instructors:** an instructor page with their courses. They post
+**material** (files, a link, notes) and **assignments** (due date, maximum
+score) for the whole course or one group, see who handed in, download the
+answers, and give a score and feedback. Instructors never see fees or
+payments.
+
+**Course material and assignments** (Course material tab in the student
+portal):
+
+- Only the course's instructor can upload. Staff see the posts on the course
+  page; owners and admins can take one down.
+- A student sees a course's material only once they're **enrolled and have
+  paid**: after the first payment, paused while an installment is overdue.
+  A center can choose "only when fully paid" instead (Settings → Center).
+- Students download the files and hand in assignments (files and a note);
+  they can change their answer until it's graded.
+- Files are PDF, Word, PowerPoint, Excel, images, audio, video, text or ZIP,
+  up to 50 MB each (10 MB in the demo). They're stored privately and only
+  reachable through short-lived download links.
+- To give an instructor an account: **Instructors** → click their
+  **Account** badge → **Invite to ClassCollect**, then send them the link.
+
 **Accounts** (once connected to Supabase, see below):
 
 - **Create a center:** an owner signs up with the center's name, confirms

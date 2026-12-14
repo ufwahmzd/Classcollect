@@ -15,6 +15,12 @@ export interface Center {
   nextReceiptNo: number;
   /** How students pay online. Missing or disabled = no "Pay with InstaPay". */
   instapay?: InstaPaySettings;
+  /**
+   * When a student may open a course's material:
+   *   paid     after a first payment, paused while an installment is overdue (default)
+   *   paid-up  only once the course is fully paid
+   */
+  materialsAccess?: "paid" | "paid-up";
 }
 
 export interface InstaPaySettings {
@@ -45,6 +51,10 @@ export interface Instructor {
   commissionType: "fixed" | "percent"; // fixed = EGP per enrolled student
   commissionValue: number;
   paidOut: number;
+  /** Account to upload course material. Missing = "none". */
+  portal?: PortalStatus;
+  /** Demo only: hash of the instructor's password. */
+  portalPassword?: string;
 }
 
 export interface Course {
@@ -150,6 +160,50 @@ export interface PaymentRequest {
   note?: string;
 }
 
+/** A file kept in storage. `path` is where it lives; the rest is for display. */
+export interface FileRef {
+  path: string;
+  name: string;
+  size: number;
+  type: string;
+}
+
+/**
+ * Course material or an assignment, posted by the course's instructor for the
+ * whole course (groupId null) or one of its groups.
+ */
+export interface Material {
+  id: string;
+  courseId: string;
+  groupId: string | null;
+  kind: "material" | "assignment";
+  title: string;
+  body: string;
+  /** Optional web link (video, slides, …). */
+  link: string;
+  files: FileRef[];
+  /** Assignments only. */
+  dueDate?: string;
+  maxScore?: number;
+  instructorId: string;
+  createdAt: string; // ISO time
+  updatedAt: string;
+}
+
+/** A student's answer to an assignment. */
+export interface Submission {
+  id: string;
+  materialId: string;
+  studentId: string;
+  files: FileRef[];
+  note: string;
+  submittedAt: string; // ISO time
+  /** Set by the instructor. */
+  score?: number;
+  feedback?: string;
+  gradedAt?: string;
+}
+
 export interface Expense {
   id: string;
   date: string;
@@ -172,8 +226,11 @@ export interface Db {
   sessions: Session[];
   expenses: Expense[];
   paymentRequests: PaymentRequest[];
+  materials: Material[];
+  submissions: Submission[];
 }
 
 export type User =
   | { kind: "staff"; staffId: string }
-  | { kind: "student"; studentId: string };
+  | { kind: "student"; studentId: string }
+  | { kind: "instructor"; instructorId: string };

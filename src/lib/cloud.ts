@@ -4,7 +4,7 @@
 // without them the app runs as a demo only.
 
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
-import type { Center, Db, User } from "./types";
+import type { Center, Db, FileRef, Material, User } from "./types";
 import { emptyDb } from "./seed";
 
 const URL_ = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? "";
@@ -33,7 +33,8 @@ function appUrl() {
 // Every collection is a list of records with string ids. Order matters when
 // saving: installments and payments look up their enrollment's student.
 // paymentRequests comes after payments: approving one needs its payment saved first.
-const COLLECTIONS = ["staff", "instructors", "courses", "groups", "students", "enrollments", "installments", "payments", "sessions", "expenses", "paymentRequests"] as const;
+// submissions come after materials (each answer belongs to a post).
+const COLLECTIONS = ["staff", "instructors", "courses", "groups", "students", "enrollments", "installments", "payments", "sessions", "expenses", "paymentRequests", "materials", "submissions"] as const;
 type Collection = (typeof COLLECTIONS)[number];
 type Row = { id: string };
 
@@ -100,6 +101,12 @@ const AUTH_ERRORS: [RegExp, string][] = [
   [/CC_INVALID: reference/i, "Enter the transaction reference from your InstaPay receipt (letters and numbers only)."],
   [/CC_INVALID: date/i, "Enter the date you sent the money (within the last 60 days)."],
   [/already reviewed/i, "This payment was already reviewed. Your screen has been refreshed."],
+  [/course material is locked/i, "This course's material opens once it's paid."],
+  [/already graded/i, "This answer was already graded, so it can't be changed."],
+  [/empty answer/i, "Add a file or a note before handing in."],
+  [/CC_INVALID: files|mime type|payload too large|exceeded the maximum/i, "A file couldn't be saved. Check its type and size (up to 50 MB) and try again."],
+  [/you can only (edit|delete) your own posts/i, "You can only change your own posts."],
+  [/don't teach this group|whole course/i, "You can only post for the courses and groups you teach."],
   [/only an owner can change the plan/i, "Only an owner can change the plan."],
   [/at least one owner/i, "A center needs at least one owner."],
   [/CC_FORBIDDEN|row-level security|permission denied/i, "Your role doesn't allow this change. Your screen has been refreshed."],
@@ -153,12 +160,14 @@ export interface Access {
 export async function claim(): Promise<Access | null> {
   const { data, error } = await client().rpc("cc_claim");
   if (error) throw error;
-  const row = (data as { center_id: string; kind: "staff" | "student"; record_id: string }[] | null)?.[0];
+  const row = (data as { center_id: string; kind: "staff" | "student" | "instructor"; record_id: string }[] | null)?.[0];
   if (!row) return null;
   centerId = row.center_id;
   return {
     centerId: row.center_id,
-    user: row.kind === "staff" ? { kind: "staff", staffId: row.record_id } : { kind: "student", studentId: row.record_id },
+    user: row.kind === "staff" ? { kind: "staff", staffId: row.record_id }
+      : row.kind === "instructor" ? { kind: "instructor", instructorId: row.record_id }
+      : { kind: "student", studentId: row.record_id },
   };
 }
 
@@ -167,6 +176,19 @@ let centerId = "";
 export async function loadDb(access: Access): Promise<Db> {
   const c = client();
   const db = emptyDb();
+
+  if (access.user.kind === "instructor") {
+    // Instructors can't read the tables either: their courses, groups,
+    // students' names, posts and answers come from cc_teacher().
+    const { data, error } = await c.rpc("cc_teacher");
+    if (error) throw error;
+    if (!data) throw new Error("no instructor data");
+    const p = data as Partial<Record<Collection, Row[]>> & { center: Partial<Center> };
+    db.center = { ...db.center, ...p.center };
+    for (const col of COLLECTIONS) if (p[col]) (db[col] as Row[]) = p[col]!;
+    db.instructors = db.instructors.map((i) => ({ id: i.id, name: i.name, email: i.email ?? "", portal: i.portal, phone: "", commissionType: "fixed", commissionValue: 0, paidOut: 0 }));
+    return db;
+  }
 
   if (access.user.kind === "student") {
     // Students can't read the tables; the server sends a trimmed copy of
@@ -198,6 +220,53 @@ export async function loadDb(access: Access): Promise<Db> {
     if (data.length < PAGE) break;
   }
   return db;
+}
+
+// ---------------------------------------------------------------- course material
+
+const BUCKET = "course-files";
+
+/** Where an instructor's file for a post goes. */
+export const materialFolder = (materialId: string) => `${centerId}/m/${materialId}/`;
+/** Where a student's file for an assignment goes. */
+export const answerFolder = (materialId: string, studentId: string) => `${centerId}/s/${materialId}/${studentId}/`;
+
+export async function uploadFile(path: string, file: File, type: string): Promise<void> {
+  const { error } = await client().storage.from(BUCKET).upload(path, file, { contentType: type, upsert: false });
+  if (error) throw error;
+}
+
+export async function removeFiles(paths: string[]): Promise<void> {
+  if (!paths.length) return;
+  const { error } = await client().storage.from(BUCKET).remove(paths);
+  if (error) throw error;
+}
+
+/** A link that downloads the file, valid for 5 minutes. */
+export async function fileLink(ref: FileRef): Promise<string> {
+  const { data, error } = await client().storage.from(BUCKET).createSignedUrl(ref.path, 300, { download: ref.name });
+  if (error || !data) throw error ?? new Error("no link");
+  return data.signedUrl;
+}
+
+export async function saveMaterial(m: Material): Promise<void> {
+  const { error } = await client().rpc("cc_save_material", { p: m });
+  if (error) throw error;
+}
+
+export async function deleteMaterial(id: string): Promise<void> {
+  const { error } = await client().rpc("cc_delete_material", { p_id: id });
+  if (error) throw error;
+}
+
+export async function gradeSubmission(id: string, score: number | null, feedback: string): Promise<void> {
+  const { error } = await client().rpc("cc_grade_submission", { p_id: id, p_score: score, p_feedback: feedback });
+  if (error) throw error;
+}
+
+export async function submitAssignment(materialId: string, files: FileRef[], note: string): Promise<void> {
+  const { error } = await client().rpc("cc_submit_assignment", { p_material: materialId, p_files: files, p_note: note });
+  if (error) throw error;
 }
 
 /** A student reports an InstaPay transfer (checked by cc_submit_payment). */

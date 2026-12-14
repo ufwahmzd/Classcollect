@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { StaffCourseMaterial } from "../components/Materials";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Pencil, Trash2, Plus, Users, CalendarDays, GraduationCap, MapPin } from "lucide-react";
 import { mutate, useDb } from "../lib/store";
@@ -26,6 +27,7 @@ export default function CourseDetail() {
 
   const removeCourse = () => {
     if (groups.some((g) => groupEnrollments(db, g.id).length)) return alert(t("This course has enrolled students, so it can't be deleted."));
+    if (db.materials.some((m) => m.courseId === c.id)) return alert(t("This course has posted material. Delete the posts first."));
     if (!confirmDialog(t("Delete {name}?", { name: c.name }))) return;
     mutate((d) => {
       d.groups = d.groups.filter((g) => g.courseId !== c.id);
@@ -36,6 +38,7 @@ export default function CourseDetail() {
 
   const removeGroup = (g: Group) => {
     if (db.enrollments.some((e) => e.groupId === g.id)) return alert(t("This group has enrolled students, so it can't be deleted."));
+    if (db.materials.some((m) => m.groupId === g.id)) return alert(t("This group has posted material. Delete the posts first."));
     if (!confirmDialog(t("Delete {name}?", { name: g.name }))) return;
     mutate((d) => {
       d.groups = d.groups.filter((x) => x.id !== g.id);
@@ -92,6 +95,11 @@ export default function CourseDetail() {
           );
         })}
         {!groups.length && <Empty>{t("No groups yet. Add one to start enrolling students.")}</Empty>}
+      </div>
+
+      <div className="card mt-6">
+        <div className="border-b border-slate-100 px-5 py-4 dark:border-slate-800"><h2 className="font-semibold">{t("Course material")}</h2></div>
+        <StaffCourseMaterial courseId={c.id} />
       </div>
 
       {edit && <CourseDialog open course={c} onClose={() => setEdit(false)} />}

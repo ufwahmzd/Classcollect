@@ -3,15 +3,16 @@ import { Link } from "react-router-dom";
 import { Wallet, Smartphone, CheckCircle2, CalendarClock, CalendarCheck, User, MapPin, CalendarDays, LogOut, Download } from "lucide-react";
 import { signOut, useDb, useUser } from "../../lib/store";
 import { useI18n } from "../../lib/i18n";
-import { attendanceFor, installmentsForEnrollment, studentEnrollments, studentTotals } from "../../lib/logic";
+import { attendanceFor, installmentsForEnrollment, materialAccess, materialsForGroup, studentEnrollments, studentTotals } from "../../lib/logic";
 import { StatCard, Tabs, Badge, Empty } from "../../components/ui";
 import { ScheduleChips, InstallmentBadge, ActiveBadge } from "../../components/bits";
 import { LangButton, ThemeButton } from "../../components/Layout";
 import { InstallButton } from "../../components/Install";
 import { METHOD_LABEL } from "../../components/dialogs";
 import { MyInstaPayPayments, PayWithInstaPay, payableEnrollments } from "../../components/InstaPay";
+import { StudentClassroom } from "../../components/Materials";
 
-type Tab = "courses" | "payments" | "installments" | "attendance";
+type Tab = "courses" | "material" | "payments" | "installments" | "attendance";
 
 /** Read-only portal a student sees after signing in. */
 export default function Portal() {
@@ -91,6 +92,7 @@ export default function Portal() {
         <div className="card mt-6">
           <Tabs value={tab} onChange={setTab} tabs={[
             { key: "courses", label: t("My courses"), count: enrolls.length },
+            { key: "material", label: t("Course material"), count: enrolls.reduce((n, e) => n + (materialAccess(db, e.enrollment).open ? materialsForGroup(db, e.enrollment.groupId).length : 0), 0) },
             { key: "payments", label: t("Payments"), count: payments.length + waiting },
             { key: "installments", label: t("Installments"), count: insts.length },
             { key: "attendance", label: t("Attendance"), count: sessions.length },
@@ -130,6 +132,7 @@ export default function Portal() {
             </div>
           )}
 
+          {tab === "material" && <StudentClassroom studentId={s.id} onPay={canPay ? () => setPaying(true) : undefined} />}
           {tab === "payments" && <MyInstaPayPayments studentId={s.id} />}
           {tab === "payments" && (
             <div className="table-wrap">

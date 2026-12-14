@@ -10,7 +10,7 @@ import { Captcha, captchaMissing } from "../../components/Captcha";
  *   #/portal/signup?email=…  a student's portal invitation
  *   #/join?email=…           a staff invitation
  */
-export default function InvitedSignup({ staff = false }: { staff?: boolean }) {
+export default function InvitedSignup({ staff = false, instructor = false }: { staff?: boolean; instructor?: boolean }) {
   const { t } = useI18n();
   const [params] = useSearchParams();
   const [email, setEmail] = useState(params.get("email") ?? "");
@@ -46,10 +46,12 @@ export default function InvitedSignup({ staff = false }: { staff?: boolean }) {
 
   return (
     <AuthShell>
-      <h1 className="text-3xl font-bold tracking-tight">{t(staff ? "Join your team on ClassCollect" : "Create your student account")}</h1>
+      <h1 className="text-3xl font-bold tracking-tight">{t(staff ? "Join your team on ClassCollect" : instructor ? "Create your instructor account" : "Create your student account")}</h1>
       <p className="mt-2 text-slate-500 dark:text-slate-400">
         {t(staff
           ? "Use the email address your training center invited, then choose a password."
+          : instructor
+          ? "Use the email address your training center invited. You will post material and assignments for your courses."
           : "Use the email address your training center invited. You will see your courses, payments, receipts and attendance.")}
       </p>
       <form onSubmit={submit} className="mt-8 space-y-5">

@@ -6,8 +6,10 @@
 // page always open the demo, real accounts always use Supabase.
 
 import { useSyncExternalStore } from "react";
-import type { Db, User } from "./types";
-import { DB_VERSION, emptyDb, seedDb } from "./seed";
+import type { Db, FileRef, Material, Submission, User } from "./types";
+import { DB_VERSION, demoMaterials, emptyDb, seedDb } from "./seed";
+import { demoFiles, downloadBlob, fileProblem, fileType, safeName, toRef } from "./files";
+import { today } from "./dates";
 import { hashPassword } from "./hash";
 import * as cloud from "./cloud";
 import { canWrite, roleOf } from "./roles";
@@ -17,6 +19,13 @@ export type Mode = "demo" | "cloud";
 
 const DB_KEY = "classcollect.demo.db";
 const USER_KEY = "classcollect.demo.user";
+
+// Defined before the demo data loads (migrate() uses it).
+export const DEMO_ACCOUNTS = {
+  staff: { email: "demo@classcollect.app", password: "Demo@ClassCollect2026" },
+  student: { email: "student@classcollect.app", password: "Demo@Student2026" },
+  instructor: { email: "instructor@classcollect.app", password: "Demo@Teacher2026" },
+};
 
 // ---------------------------------------------------------------- tiny observable state
 
@@ -70,6 +79,12 @@ function migrate(d: Db): Db {
   if (!d.paymentRequests) {
     d.paymentRequests = [];
     d.center.instapay ??= { enabled: true, address: "nilebridge.demo@instapay", accountName: "Nile Bridge Training (demo)", phone: "", link: "" };
+  }
+  // Course material arrived later still.
+  if (!d.materials) {
+    Object.assign(d, demoMaterials(today(), d.enrollments));
+    const mona = d.instructors.find((i) => i.id === "ins_mona");
+    if (mona) Object.assign(mona, { email: DEMO_ACCOUNTS.instructor.email, portal: "active", portalPassword: hashPassword(DEMO_ACCOUNTS.instructor.password) });
   }
   for (const s of d.students) {
     if (s.id === "stu_dina" && !s.portalPassword) s.portalPassword = hashPassword("Demo@Student2026");
@@ -168,6 +183,7 @@ export function resetDemo() {
   if (state.mode !== "demo") return;
   const fresh = seedDb();
   saveDemo(fresh);
+  demoFiles.clear();
   set({ db: fresh });
 }
 
@@ -254,10 +270,6 @@ startCloud();
 
 // ---------------------------------------------------------------- demo accounts
 
-export const DEMO_ACCOUNTS = {
-  staff: { email: "demo@classcollect.app", password: "Demo@ClassCollect2026" },
-  student: { email: "student@classcollect.app", password: "Demo@Student2026" },
-};
 
 function startDemo(user: User, db?: Db) {
   localStorage.setItem(USER_KEY, JSON.stringify(user));
@@ -276,6 +288,14 @@ function demoSignIn(email: string, password: string): boolean {
     const s = db.students.find((x) => x.email.trim().toLowerCase() === email && x.portal === "active");
     if (s?.portalPassword && s.portalPassword === hashPassword(password)) {
       startDemo({ kind: "student", studentId: s.id }, db);
+      return true;
+    }
+  }
+  if (!cloud.enabled || email === DEMO_ACCOUNTS.instructor.email) {
+    const db = loadDemo();
+    const i = db.instructors.find((x) => x.email.trim().toLowerCase() === email && x.portal === "active");
+    if (i?.portalPassword && i.portalPassword === hashPassword(password)) {
+      startDemo({ kind: "instructor", instructorId: i.id }, db);
       return true;
     }
   }
@@ -338,6 +358,15 @@ export async function signUpInvited(email: string, password: string, captchaToke
   if (cloud.enabled) return finishSignUp(await cloud.signUp(e, password, {}, captchaToken));
 
   const db = loadDemo();
+  const ins = db.instructors.find((x) => x.email.trim().toLowerCase() === e && x.portal && x.portal !== "none");
+  if (ins) {
+    if (ins.portal === "active") return { error: "This email already has an account. Sign in instead." };
+    ins.portal = "active";
+    ins.portalPassword = hashPassword(password);
+    saveDemo(db);
+    startDemo({ kind: "instructor", instructorId: ins.id }, db);
+    return { done: "signed-in" };
+  }
   const s = db.students.find((x) => x.email.trim().toLowerCase() === e);
   if (!s || s.portal === "none") return { error: "There is no invitation for this email. Ask your training center to invite you to the portal." };
   if (s.portal === "active") return { error: "This email already has an account. Sign in instead." };
@@ -405,6 +434,187 @@ export async function submitInstaPay(r: { enrollmentId: string; amount: number; 
   return null;
 }
 
+// ---------------------------------------------------------------- course material
+// Errors are English keys for t().
+
+const OOPS = "Something went wrong. Please try again.";
+
+/** Download a course file to this device. */
+export async function openFile(ref: FileRef): Promise<string | null> {
+  try {
+    if (state.mode === "cloud") {
+      const a = document.createElement("a");
+      a.href = await cloud.fileLink(ref);
+      a.rel = "noopener";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } else {
+      downloadBlob(await demoFiles.get(ref), ref.name);
+    }
+    return null;
+  } catch (e) {
+    return state.mode === "cloud" ? cloud.describeError(e) : OOPS;
+  }
+}
+
+/** Upload files into a folder; returns their references. Undoes itself on failure. */
+async function putFiles(folder: string, files: File[]): Promise<FileRef[]> {
+  const done: FileRef[] = [];
+  try {
+    for (const f of files) {
+      const ref = toRef(folder + safeName(f.name), f);
+      if (state.mode === "cloud") await cloud.uploadFile(ref.path, f, ref.type);
+      else await demoFiles.put(ref.path, f);
+      done.push(ref);
+    }
+    return done;
+  } catch (e) {
+    await dropFiles(done.map((r) => r.path));
+    throw e;
+  }
+}
+
+async function dropFiles(paths: string[]) {
+  if (!paths.length) return;
+  if (state.mode === "cloud") await cloud.removeFiles(paths).catch(() => undefined);
+  else await demoFiles.remove(paths).catch(() => undefined);
+}
+
+function filesProblem(files: File[], kept: number): string | null {
+  if (files.length + kept > 10) return "You can attach up to 10 files.";
+  for (const f of files) {
+    const p = fileProblem(f, state.mode !== "cloud");
+    if (p) return p;
+  }
+  return null;
+}
+
+/**
+ * An instructor posts (or edits) course material or an assignment.
+ * `m.files` are the files kept; `add` are new ones to upload.
+ */
+export async function saveMaterialPost(m: Material, add: File[]): Promise<string | null> {
+  const u = state.user;
+  if (u?.kind !== "instructor") return OOPS;
+  const bad = filesProblem(add, m.files.length);
+  if (bad) return bad;
+  const before = state.db.materials.find((x) => x.id === m.id);
+  const removed = (before?.files ?? []).filter((f) => !m.files.some((k) => k.path === f.path)).map((f) => f.path);
+  const folder = state.mode === "cloud" ? cloud.materialFolder(m.id) : `demo/${m.id}/`;
+  let added: FileRef[] = [];
+  try {
+    added = await putFiles(folder, add);
+    const now = new Date().toISOString();
+    const post: Material = { ...m, files: [...m.files, ...added], instructorId: u.instructorId, createdAt: before?.createdAt ?? now, updatedAt: now };
+    if (state.mode === "cloud") {
+      await cloud.saveMaterial(post);
+      await dropFiles(removed);
+      await reload();
+    } else {
+      mutate((d) => {
+        const i = d.materials.findIndex((x) => x.id === m.id);
+        if (i >= 0) d.materials[i] = post; else d.materials.push(post);
+      });
+      await dropFiles(removed);
+    }
+    return null;
+  } catch (e) {
+    await dropFiles(added.map((r) => r.path));
+    return state.mode === "cloud" ? cloud.describeError(e) : OOPS;
+  }
+}
+
+/** Remove a post, its files and the answers handed in (instructor, or an owner/admin). */
+export async function deleteMaterialPost(id: string): Promise<string | null> {
+  const db = state.db;
+  const m = db.materials.find((x) => x.id === id);
+  if (!m) return null;
+  const answers = db.submissions.filter((x) => x.materialId === id);
+  const paths = [...m.files, ...answers.flatMap((a) => a.files)].map((f) => f.path);
+  try {
+    if (state.mode === "cloud") {
+      await cloud.removeFiles(paths);
+      if (state.user?.kind === "instructor") {
+        await cloud.deleteMaterial(id);
+        await reload();
+        return null;
+      }
+    } else {
+      await demoFiles.remove(paths);
+    }
+    mutate((d) => {
+      d.submissions = d.submissions.filter((x) => x.materialId !== id);
+      d.materials = d.materials.filter((x) => x.id !== id);
+    });
+    return null;
+  } catch (e) {
+    return state.mode === "cloud" ? cloud.describeError(e) : OOPS;
+  }
+}
+
+/** An instructor grades an answer. */
+export async function gradeAnswer(id: string, score: number | null, feedback: string): Promise<string | null> {
+  if (state.user?.kind !== "instructor") return OOPS;
+  const sub = state.db.submissions.find((x) => x.id === id);
+  const mat = state.db.materials.find((x) => x.id === sub?.materialId);
+  if (!sub || !mat) return OOPS;
+  if (score !== null && (!(score >= 0) || score > (mat.maxScore ?? 0))) return "Enter a score between 0 and the maximum.";
+  try {
+    if (state.mode === "cloud") {
+      await cloud.gradeSubmission(id, score, feedback.trim());
+      await reload();
+    } else {
+      mutate((d) => {
+        const x = d.submissions.find((y) => y.id === id)!;
+        delete x.score;
+        if (score !== null) x.score = score;
+        x.feedback = feedback.trim().slice(0, 2000);
+        x.gradedAt = new Date().toISOString();
+      });
+    }
+    return null;
+  } catch (e) {
+    return state.mode === "cloud" ? cloud.describeError(e) : OOPS;
+  }
+}
+
+/** A student hands in (or replaces) their answer. `keep` are files already handed in. */
+export async function handInAnswer(materialId: string, keep: FileRef[], add: File[], note: string): Promise<string | null> {
+  const u = state.user;
+  if (u?.kind !== "student") return OOPS;
+  if (!keep.length && !add.length && !note.trim()) return "Add a file or a note before handing in.";
+  const bad = filesProblem(add, keep.length);
+  if (bad) return bad;
+  const before = state.db.submissions.find((x) => x.materialId === materialId && x.studentId === u.studentId);
+  if (before?.gradedAt) return "This answer was already graded, so it can't be changed.";
+  const removed = (before?.files ?? []).filter((f) => !keep.some((k) => k.path === f.path)).map((f) => f.path);
+  const folder = state.mode === "cloud" ? cloud.answerFolder(materialId, u.studentId) : `demo/${materialId}/${u.studentId}/`;
+  let added: FileRef[] = [];
+  try {
+    added = await putFiles(folder, add);
+    const files = [...keep, ...added];
+    if (state.mode === "cloud") {
+      await cloud.submitAssignment(materialId, files, note.trim());
+      await dropFiles(removed);
+      await reload();
+    } else {
+      const answer: Submission = { id: before?.id ?? newId("sub"), materialId, studentId: u.studentId, files, note: note.trim().slice(0, 2000), submittedAt: new Date().toISOString() };
+      mutate((d) => {
+        d.submissions = d.submissions.filter((x) => x.id !== answer.id);
+        d.submissions.push(answer);
+      });
+      await dropFiles(removed);
+    }
+    return null;
+  } catch (e) {
+    await dropFiles(added.map((r) => r.path));
+    return state.mode === "cloud" ? cloud.describeError(e) : OOPS;
+  }
+}
+
+export { fileType };
+
 export function dismissSyncError() {
   set({ syncError: null, notice: null });
 }
@@ -416,5 +626,9 @@ subscribe(() => {
   if (state.mode === "demo" && u?.kind === "student") {
     const s = state.db.students.find((x) => x.id === u.studentId);
     if (!s || s.portal !== "active") signOut();
+  }
+  if (state.mode === "demo" && u?.kind === "instructor") {
+    const i = state.db.instructors.find((x) => x.id === u.instructorId);
+    if (!i || i.portal !== "active") signOut();
   }
 });
