@@ -1,5 +1,5 @@
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
-import { useAppState, useDb } from "./lib/store";
+import { useAppState, useDb, usePlatform } from "./lib/store";
 import { canSee, roleOf } from "./lib/roles";
 import type { ReactNode } from "react";
 import { Layout } from "./components/Layout";
@@ -22,6 +22,7 @@ import InvitedSignup from "./pages/portal/Signup";
 import Teacher from "./pages/teacher/Teacher";
 import CreateCenter from "./pages/CreateCenter";
 import NewPassword from "./pages/NewPassword";
+import PlatformAdmin, { PlatformStandalone } from "./pages/platform/Platform";
 import { LogoMark } from "./components/Logo";
 
 // Hash-based URLs (#/students) so the app works on GitHub Pages without server rewrites.
@@ -42,6 +43,7 @@ export default function App() {
         {user && <Route path="/receipt/:id" element={<ReceiptPage />} />}
         {user?.kind === "student" && <Route path="*" element={<Portal />} />}
         {user?.kind === "instructor" && <Route path="*" element={<Teacher />} />}
+        {user?.kind === "platform" && <Route path="*" element={<PlatformStandalone />} />}
         {user?.kind === "staff" && (
           <Route element={<Layout />}>
             <Route index element={<Dashboard />} />
@@ -56,12 +58,18 @@ export default function App() {
             <Route path="reports" element={<Allowed path="/reports"><Reports /></Allowed>} />
             <Route path="instructors" element={<Allowed path="/instructors"><Instructors /></Allowed>} />
             <Route path="settings" element={<Allowed path="/settings"><SettingsPage /></Allowed>} />
+            <Route path="platform" element={<AdminOnly><PlatformAdmin /></AdminOnly>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         )}
       </Routes>
     </HashRouter>
   );
+}
+
+/** The ClassCollect admin page, for staff accounts that also run ClassCollect. */
+function AdminOnly({ children }: { children: ReactNode }) {
+  return usePlatform() ? <>{children}</> : <Navigate to="/" replace />;
 }
 
 /** Pages a staff role can't use send it back to the dashboard. */

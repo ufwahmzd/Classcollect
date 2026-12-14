@@ -63,8 +63,34 @@ newest version.
 - **Reports:** monthly revenue, outstanding balances, payment history,
   attendance, course profitability and instructor earnings, each exportable to CSV.
 - **Settings:** center details and receipt footer, staff with roles (owner,
-  admin, accountant, receptionist), and subscription plans (Free, Starter
-  299 EGP, Growth 499 EGP).
+  admin, accountant, receptionist), and the center's subscription (below).
+
+**Subscriptions** (Settings → Subscription): centers pay ClassCollect for a
+plan with InstaPay, the same way students pay their center.
+
+| Plan | Price | Active students |
+| --- | --- | --- |
+| Free | 0 | 25 |
+| Starter | 299 EGP / month | 150 |
+| Growth | 499 EGP / month | 1,000 |
+
+- The owner picks a plan and 1, 3, 6 or 12 months, sends the amount to
+  ClassCollect's InstaPay address, and reports the transaction reference. The
+  amount is worked out by the server from the plan's price.
+- A ClassCollect admin checks the transfer arrived and **approves** it (the
+  plan starts, or a renewal is added to the end of the current one) or
+  **rejects** it with a reason the owner sees.
+- A paid plan lasts until its *paid until* date; after that the center is back
+  on Free. Students already active keep working, but the center can't add or
+  reactivate students past its plan's limit. Owners get a reminder in the last
+  7 days.
+- Only the server changes a center's plan; owners can't set it themselves.
+
+**For ClassCollect admins** (the people running ClassCollect, not a center):
+an admin page with the payments to check, every center with its plan and
+student count, the payment history, monthly recurring revenue, and where
+centers send the money. Admins can also set a plan by hand, for a free trial
+or to fix a mistake.
 
 **For students:** a portal with their balance, total paid, next
 installment, attendance, courses with schedules, payments with receipts, and
@@ -129,7 +155,7 @@ that works on phones.
   records. Accounts, passwords and emails are handled by Supabase Auth. See
   [SECURITY.md](SECURITY.md) for the full checklist.
 
-**Staff roles:** owner (everything), admin (everything except the plan and
+**Staff roles:** owner (everything), admin (everything except paying for the plan and
 owner accounts), accountant (payments, installments, expenses, instructor
 payouts) and receptionist (students, enrollments, attendance, and recording
 payments).
@@ -170,6 +196,17 @@ Without Supabase settings the site runs as the demo only.
    them, sign-in stops working.
 8. **Recommended:** under **Authentication → Sign In / Providers → Email**, set
    passwords to need letters and digits (the app already asks for this).
+9. **Make yourself a ClassCollect admin** (to take subscription payments): in
+   the **SQL Editor** run
+
+   ```sql
+   insert into public.platform_admins (email) values ('you@example.com');
+   ```
+
+   Then sign up at `#/join` with that email (or sign in, if it already has an
+   account) and open the **ClassCollect admin** page. Under **Payment
+   settings** enter your InstaPay address; until then owners see "Paying for a
+   plan online isn't available yet".
 
 After you push, the site rebuilds and **Create account** appears on the
 sign-in page. To try it on your computer instead, put the same lines in

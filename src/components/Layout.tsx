@@ -2,9 +2,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   LayoutGrid, Users, BookOpen, CalendarCheck, Wallet, CalendarClock, Receipt, BarChart3,
-  GraduationCap, Settings, LogOut, Menu, X, Languages, Moon, Sun, Loader2, CloudCheck,
+  GraduationCap, Settings, LogOut, Menu, X, Languages, Moon, Sun, Loader2, CloudCheck, ShieldCheck,
 } from "lucide-react";
-import { useDb, useUser, signOut, useAppState, dismissSyncError } from "../lib/store";
+import { useDb, useUser, signOut, useAppState, dismissSyncError, usePlatform } from "../lib/store";
+import { effectivePlan } from "../lib/logic";
+import { PLAN_NAME } from "./Subscription";
 import { useI18n } from "../lib/i18n";
 import { Logo } from "./Logo";
 import { canSee } from "../lib/roles";
@@ -52,7 +54,7 @@ export function ThemeButton() {
 function SyncStatus() {
   const { mode, saving, syncError } = useAppState();
   const { t } = useI18n();
-  if (mode !== "cloud") return null;
+  if (!mode) return null;
   if (syncError) {
     return (
       <button role="alert" onClick={dismissSyncError} title={t("Dismiss")}
@@ -61,6 +63,7 @@ function SyncStatus() {
       </button>
     );
   }
+  if (mode !== "cloud") return null;
   return (
     <span className="hidden items-center gap-1.5 text-xs text-slate-500 sm:flex" aria-live="polite">
       {saving > 0
@@ -80,6 +83,8 @@ export function Layout() {
 
   const me = user?.kind === "staff" ? db.staff.find((s) => s.id === user.staffId) : undefined;
   const pendingIp = db.paymentRequests.filter((r) => r.status === "pending").length;
+  const platform = usePlatform();
+  const pendingSubs = platform?.requests.filter((r) => r.status === "pending").length ?? 0;
 
   const sidebar: ReactNode = (
     <div className="flex h-full flex-col bg-slate-900 text-slate-300">
@@ -110,12 +115,22 @@ export function Layout() {
             ))}
           </div>
         ))}
+        {platform && (
+          <div className="mb-5">
+            <div className="px-3 pb-2 text-xs font-semibold tracking-wider text-slate-500 uppercase">ClassCollect</div>
+            <NavLink to="/platform" className={({ isActive }) => `mb-0.5 flex items-center gap-3 rounded-lg px-3 py-2 text-[15px] transition-colors ${isActive ? "bg-white/10 font-medium text-white" : "hover:bg-white/5 hover:text-white"}`}>
+              <ShieldCheck size={19} strokeWidth={1.75} />
+              {t("ClassCollect admin")}
+              {pendingSubs > 0 && <span className="ms-auto rounded-full bg-amber-500 px-2 text-xs font-semibold text-white">{pendingSubs}</span>}
+            </NavLink>
+          </div>
+        )}
       </nav>
       {canSee(me?.role, "/settings") && (
       <div className="border-t border-white/10 p-3">
         <NavLink to="/settings?tab=subscription" className="flex items-center justify-between rounded-lg bg-white/5 px-4 py-3 text-sm hover:bg-white/10">
           <span className="text-slate-400">{t("Current plan")}</span>
-          <span className="font-semibold text-white">{t(db.center.plan.charAt(0).toUpperCase() + db.center.plan.slice(1))}</span>
+          <span className="font-semibold text-white">{t(PLAN_NAME[effectivePlan(db.center)])}</span>
         </NavLink>
       </div>
       )}
