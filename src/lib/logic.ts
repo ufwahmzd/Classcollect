@@ -2,7 +2,7 @@
 // numbers on every screen always agree with each other.
 
 import type { AttendanceMark, Center, Db, Enrollment, Installment, Material, PlanId } from "./types";
-import { addDays, addMonths, daysBetween, today } from "./dates";
+import { addDays, addMonths, daysBetween, fromISO, today } from "./dates";
 
 export const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -218,4 +218,66 @@ export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+// ---------------------------------------------------------------- learning overview
+
+export interface ClassOccurrence {
+  date: string;
+  start: string;
+  end: string;
+  groupId: string;
+  course: string;
+  group: string;
+  room: string;
+  instructor: string;
+}
+
+/** Classes on the timetable from `from` for `days` days, optionally only some groups. */
+export function upcomingClasses(db: Db, from: string, days: number, groupIds?: string[], limit = 6): ClassOccurrence[] {
+  const out: ClassOccurrence[] = [];
+  for (let k = 0; k < days && out.length < limit; k++) {
+    const d = addDays(from, k);
+    const dow = fromISO(d).getDay();
+    const todays = db.groups
+      .filter((g) => g.startDate <= d && g.endDate >= d && (!groupIds || groupIds.includes(g.id)))
+      .flatMap((g) => g.schedule.filter((s) => s.day === dow).map((s) => ({ g, s })))
+      .sort((a, b) => a.s.start.localeCompare(b.s.start));
+    for (const { g, s } of todays) {
+      out.push({
+        date: d, start: s.start, end: s.end, groupId: g.id,
+        course: db.courses.find((c) => c.id === g.courseId)?.name ?? "",
+        group: g.name, room: g.room,
+        instructor: db.instructors.find((i) => i.id === (g.instructorId ?? db.courses.find((c) => c.id === g.courseId)?.instructorId))?.name ?? "",
+      });
+    }
+  }
+  return out.slice(0, limit);
+}
+
+/** Share of attendance marks that were present or late since a date (null if none). */
+export function attendanceRateSince(db: Db, since: string): number | null {
+  let ok = 0, all = 0;
+  for (const s of db.sessions) {
+    if (s.date < since) continue;
+    for (const m of Object.values(s.marks)) {
+      all++;
+      if (m !== "absent") ok++;
+    }
+  }
+  return all ? (ok / all) * 100 : null;
+}
+
+/** Answers handed in that haven't been graded yet. */
+export function answersToGrade(db: Db): number {
+  return db.submissions.filter((s) => !s.gradedAt).length;
+}
+
+/** A student's assignments they can open and haven't handed in, soonest due first. */
+export function assignmentsToDo(db: Db, studentId: string) {
+  return db.enrollments
+    .filter((e) => e.studentId === studentId && e.status !== "withdrawn" && materialAccess(db, e).open)
+    .flatMap((e) => materialsForGroup(db, e.groupId).filter((m) => m.kind === "assignment").map((m) => ({ m, enrollment: e })))
+    .filter(({ m }) => !db.submissions.some((s) => s.materialId === m.id && s.studentId === studentId))
+    .sort((a, b) => (a.m.dueDate ?? "9999").localeCompare(b.m.dueDate ?? "9999"));
 }

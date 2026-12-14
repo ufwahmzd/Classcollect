@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   LayoutGrid, Users, BookOpen, CalendarCheck, Wallet, CalendarClock, Receipt, BarChart3,
-  GraduationCap, Settings, LogOut, Menu, X, Languages, Moon, Sun, Loader2, CloudCheck, ShieldCheck,
+  GraduationCap, Settings, LogOut, Menu, X, Languages, Moon, Sun, Loader2, CloudCheck, ShieldCheck, Library,
 } from "lucide-react";
 import { useDb, useUser, signOut, useAppState, dismissSyncError, usePlatform } from "../lib/store";
 import { effectivePlan } from "../lib/logic";
@@ -12,12 +12,15 @@ import { Logo } from "./Logo";
 import { canSee } from "../lib/roles";
 import { InstallButton } from "./Install";
 
+// Teaching comes first: the center exists to teach. Money and admin follow.
 const NAV = [
-  { section: "Main", items: [
+  { section: "Teaching", items: [
     { to: "/", label: "Dashboard", icon: LayoutGrid, end: true },
-    { to: "/students", label: "Students", icon: Users },
     { to: "/courses", label: "Courses", icon: BookOpen },
+    { to: "/material", label: "Course material", icon: Library },
     { to: "/attendance", label: "Attendance", icon: CalendarCheck },
+    { to: "/students", label: "Students", icon: Users },
+    { to: "/instructors", label: "Instructors", icon: GraduationCap },
   ] },
   { section: "Finance", items: [
     { to: "/payments", label: "Payments", icon: Wallet },
@@ -26,7 +29,6 @@ const NAV = [
     { to: "/reports", label: "Reports", icon: BarChart3 },
   ] },
   { section: "Manage", items: [
-    { to: "/instructors", label: "Instructors", icon: GraduationCap },
     { to: "/settings", label: "Settings", icon: Settings },
   ] },
 ];
@@ -83,6 +85,7 @@ export function Layout() {
 
   const me = user?.kind === "staff" ? db.staff.find((s) => s.id === user.staffId) : undefined;
   const pendingIp = db.paymentRequests.filter((r) => r.status === "pending").length;
+  const toGrade = db.submissions.filter((s) => !s.gradedAt).length;
   const platform = usePlatform();
   const pendingSubs = platform?.requests.filter((r) => r.status === "pending").length ?? 0;
 
@@ -110,6 +113,7 @@ export function Layout() {
               >
                 <item.icon size={19} strokeWidth={1.75} />
                 {t(item.label)}
+                {item.to === "/material" && toGrade > 0 && <span className="ms-auto rounded-full bg-white/15 px-2 text-xs font-semibold text-white" title={t("Answers to grade")}>{toGrade}</span>}
                 {item.to === "/payments" && pendingIp > 0 && <span className="ms-auto rounded-full bg-amber-500 px-2 text-xs font-semibold text-white" title={t("InstaPay payments to check")}>{pendingIp}</span>}
               </NavLink>
             ))}

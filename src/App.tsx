@@ -9,6 +9,7 @@ import Students from "./pages/Students";
 import StudentProfile from "./pages/StudentProfile";
 import Courses from "./pages/Courses";
 import CourseDetail from "./pages/CourseDetail";
+import MaterialPage from "./pages/Material";
 import Attendance from "./pages/Attendance";
 import Payments from "./pages/Payments";
 import Installments from "./pages/Installments";
@@ -51,6 +52,7 @@ export default function App() {
             <Route path="students/:id" element={<StudentProfile />} />
             <Route path="courses" element={<Courses />} />
             <Route path="courses/:id" element={<CourseDetail />} />
+            <Route path="material" element={<MaterialPage />} />
             <Route path="attendance" element={<Attendance />} />
             <Route path="payments" element={<Payments />} />
             <Route path="installments" element={<Installments />} />
