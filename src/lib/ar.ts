@@ -916,4 +916,7 @@ export const AR: Record<string, string> = {
   "You're offline. Your changes are kept and saved when the connection is back.": "أنت غير متصل. تُحفظ تغييراتك وتُرسل عند عودة الاتصال.",
   "Offline · {n} waiting to save": "غير متصل · {n} تغييرات بانتظار الحفظ",
   "Offline": "غير متصل",
+  "Over the limit": "تجاوز الحد",
+  "Low": "منخفض",
+  "{b} left": "متبقي {b}",
 };

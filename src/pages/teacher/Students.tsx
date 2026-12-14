@@ -66,7 +66,7 @@ export function TeacherStudents() {
                   <tr key={x.student.id} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40" onClick={() => nav(`/students/${x.student.id}`)} data-testid="student-row">
                     <td><Link to={`/students/${x.student.id}`} className="font-medium hover:text-brand-600" onClick={(e) => e.stopPropagation()}>{x.student.name}</Link></td>
                     <td className="text-sm text-slate-600 dark:text-slate-400">{x.enrollments.map((e) => <div key={e.id} dir="auto">{groupName(e.groupId)}</div>)}</td>
-                    <td><span className={x.attendance.rate !== null && x.attendance.rate < 75 ? "font-medium text-red-600" : ""}>{pct(x.attendance.rate)}</span></td>
+                    <td><span className={x.attendance.rate !== null && x.attendance.rate < 75 ? "font-medium text-red-600" : ""}>{pct(x.attendance.rate)}{x.attendance.rate !== null && x.attendance.rate < 75 && <> · {t("Low")}</>}</span></td>
                     <td>{x.handedIn}/{x.assignments}</td>
                     <td className="font-medium">{pct(x.average)}</td>
                     <td><ReportBadge r={db.reports.find((r) => r.instructorId === me.id && r.studentId === x.student.id && r.month === month)} /></td>

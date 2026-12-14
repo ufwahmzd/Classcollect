@@ -56,7 +56,7 @@ export default function Portal() {
   const toMaterial = () => { setTab("material"); document.getElementById("learning")?.scrollIntoView({ behavior: "smooth", block: "start" }); };
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-svh">
       <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 py-3 sm:gap-3 sm:px-6">
           <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-600 text-lg font-bold text-white">{db.center.name.charAt(0)}</div>
@@ -126,7 +126,7 @@ export default function Portal() {
                       <div className="min-w-0 flex-1">
                         <div className="truncate font-medium" dir="auto">{m.title}</div>
                         <div className={`truncate text-sm ${late ? "text-red-600" : "text-slate-500"}`}>
-                          {enrolls.find((e) => e.enrollment.id === enrollment.id)?.courseName} · {m.dueDate ? t(late ? "Was due {d}" : "Due {d}", { d: date(m.dueDate) }) : t("No due date")}
+                          {enrolls.find((e) => e.enrollment.id === enrollment.id)?.courseName} · {m.dueDate ? (late ? `${t("Late")} · ` : "") + t(late ? "Was due {d}" : "Due {d}", { d: date(m.dueDate) }) : t("No due date")}
                         </div>
                       </div>
                       <button className="btn-secondary btn-sm shrink-0" onClick={toMaterial}>{t("Open")}<ArrowRight size={14} className="rtl:rotate-180" /></button>
@@ -169,7 +169,7 @@ export default function Portal() {
                       <div className="flex items-center gap-2.5"><CalendarDays size={16} className="text-slate-400" />{date(g.startDate)} – {date(g.endDate)}</div>
                     </div>
                     <div className="mt-4">
-                      <div className="flex justify-between text-sm"><span className="text-slate-500">{t("{a} paid of {b}", { a: money(e.paid), b: money(e.enrollment.agreedPrice) })}</span>{e.balance > 0 && <b className="text-amber-600">{money(e.balance)}</b>}</div>
+                      <div className="flex justify-between text-sm"><span className="text-slate-500">{t("{a} paid of {b}", { a: money(e.paid), b: money(e.enrollment.agreedPrice) })}</span>{e.balance > 0 && <b className="text-amber-600">{t("{b} left", { b: money(e.balance) })}</b>}</div>
                       <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} /></div>
                     </div>
                     <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-sm dark:border-slate-800">
