@@ -90,14 +90,14 @@ export function TeacherAttendance({ groups }: { groups: Group[] }) {
           <h2 className="font-semibold">{t("Take attendance with a QR code")}</h2>
           <p className="text-sm text-slate-500">{t("Show the QR in class. Students scan it from their portal and are marked present.")}</p>
         </div>
-        <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+        <label className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
           <MapPin size={15} />{t("Location check")}
-          <select className="input w-auto py-1.5" value={radius} onChange={(e) => chooseRadius(Number(e.target.value))} aria-label={t("Location check")} data-testid="radius">
+          <select className="input w-auto max-w-full py-1.5" value={radius} onChange={(e) => chooseRadius(Number(e.target.value))} aria-label={t("Location check")} data-testid="radius">
             <option value={0}>{t("Off")}</option>
             {RADIUS_CHOICES.map((m) => <option key={m} value={m}>{t("Within {n} m", { n: m })}</option>)}
           </select>
         </label>
-        <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+        <label className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
           {t("Late after")}
           <select className="input w-auto py-1.5" value={lateAfter} onChange={(e) => setLateAfter(Number(e.target.value))} aria-label={t("Late after")}>
             {LATE_CHOICES.map((m) => <option key={m} value={m}>{m ? t("{n} minutes", { n: m }) : t("Never late")}</option>)}

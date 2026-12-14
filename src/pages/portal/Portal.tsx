@@ -58,16 +58,16 @@ export default function Portal() {
   return (
     <div className="min-h-screen">
       <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 py-3 sm:gap-3 sm:px-6">
           <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-600 text-lg font-bold text-white">{db.center.name.charAt(0)}</div>
           <div className="min-w-0">
             <div className="truncate font-semibold" dir="auto">{db.center.name}</div>
             <div className="text-xs text-slate-500">{t("Student portal")}</div>
           </div>
-          <div className="ms-auto flex items-center gap-2">
+          <div className="ms-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
             <InstallButton compact />
             <ThemeButton />
-            <LangButton className="px-3" />
+            <LangButton className="px-3" compact />
             <button className="icon-btn size-9" onClick={signOut} aria-label={t("Sign out")} title={t("Sign out")}><LogOut size={18} /></button>
           </div>
         </div>
@@ -75,8 +75,8 @@ export default function Portal() {
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-bold sm:text-3xl">{t("Hello, {name}", { name: s.name.split(" ")[0] })}</h1>
+          <div className="min-w-0">
+            <h1 className="text-2xl font-bold [overflow-wrap:anywhere] sm:text-3xl">{t("Hello, {name}", { name: s.name.split(" ")[0] })}</h1>
             <p className="mt-1 text-slate-500">{t("Your learning at {center}", { center: db.center.name })}</p>
           </div>
           {enrolls.length > 0 && <CheckInButton className="w-full sm:w-auto" />}

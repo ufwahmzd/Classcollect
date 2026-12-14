@@ -913,4 +913,7 @@ export const AR: Record<string, string> = {
   "Rooms": "القاعات",
   "Show": "عرض",
   "Room {r}": "قاعة {r}",
+  "You're offline. Your changes are kept and saved when the connection is back.": "أنت غير متصل. تُحفظ تغييراتك وتُرسل عند عودة الاتصال.",
+  "Offline · {n} waiting to save": "غير متصل · {n} تغييرات بانتظار الحفظ",
+  "Offline": "غير متصل",
 };

@@ -137,10 +137,10 @@ export default function Dashboard() {
                       <div className="truncate text-sm text-slate-500" dir="auto">{c?.name}{author && <> · {author}</>} · {date(m.createdAt.slice(0, 10))}</div>
                     </div>
                     {m.kind === "assignment"
-                      ? <span className="shrink-0 text-xs text-slate-500">{m.dueDate ? t("Due {d}", { d: date(m.dueDate) }) : ""}{m.dueDate ? " · " : ""}{t("{n} handed in", { n: num(answers) })}</span>
+                      ? <span className="max-w-[45%] text-end text-xs text-slate-500">{m.dueDate ? t("Due {d}", { d: date(m.dueDate) }) : ""}{m.dueDate ? " · " : ""}{t("{n} handed in", { n: num(answers) })}</span>
                       : m.kind === "test"
-                      ? <span className="shrink-0 text-xs text-slate-500">{t("Test")}{m.dueDate ? ` · ${date(m.dueDate)}` : ""}</span>
-                      : <span className="shrink-0 text-xs text-slate-500">{t("{n} files", { n: num(m.files.length) })}</span>}
+                      ? <span className="max-w-[45%] text-end text-xs text-slate-500">{t("Test")}{m.dueDate ? ` · ${date(m.dueDate)}` : ""}</span>
+                      : <span className="max-w-[45%] text-end text-xs text-slate-500">{t("{n} files", { n: num(m.files.length) })}</span>}
                   </li>
                 );
               })}

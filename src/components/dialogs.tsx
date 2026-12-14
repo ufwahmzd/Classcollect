@@ -47,7 +47,7 @@ export function StudentDialog({ open, onClose, student }: { open: boolean; onClo
     <Modal open={open} onClose={onClose} title={t(student ? "Edit student" : "Add student")}
       footer={<><button className="btn-secondary" onClick={onClose}>{t("Cancel")}</button><button className="btn-primary" onClick={save}>{t("Save")}</button></>}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={t("Full name")} required className="sm:col-span-2"><input className="input" value={form.name} onChange={(e) => set("name", e.target.value)} /></Field>
+        <Field label={t("Full name")} required className="sm:col-span-2"><input className="input" dir="auto" maxLength={200} value={form.name} onChange={(e) => set("name", e.target.value)} /></Field>
         <Field label={t("Phone")} required><input className="input" dir="ltr" inputMode="tel" value={form.phone} onChange={(e) => set("phone", e.target.value)} /></Field>
         <Field label={t("Email")}><input className="input" dir="ltr" type="email" value={form.email} onChange={(e) => set("email", e.target.value)} /></Field>
         <Field label={t("Registration date")}><input className="input" type="date" value={form.registeredAt} onChange={(e) => set("registeredAt", e.target.value)} /></Field>
@@ -326,7 +326,7 @@ export function CourseDialog({ open, onClose, course }: { open: boolean; onClose
     <Modal open={open} onClose={onClose} title={t(course ? "Edit course" : "Add course")}
       footer={<><button className="btn-secondary" onClick={onClose}>{t("Cancel")}</button><button className="btn-primary" onClick={save}>{t("Save")}</button></>}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={t("Course name")} required className="sm:col-span-2"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        <Field label={t("Course name")} required className="sm:col-span-2"><input className="input" dir="auto" maxLength={200} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <Field label={t("Description")} className="sm:col-span-2"><textarea className="input" rows={2} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
         <Field label={t("Price (EGP)")} required><input className="input" type="number" min="0" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
         <Field label={t("Duration (weeks)")}><input className="input" type="number" min="1" value={f.durationWeeks} onChange={(e) => setF({ ...f, durationWeeks: e.target.value })} /></Field>
@@ -371,7 +371,7 @@ export function GroupDialog({ open, onClose, courseId, group }: { open: boolean;
     <Modal open={open} onClose={onClose} wide title={t(group ? "Edit group" : "Add group")}
       footer={<><button className="btn-secondary" onClick={onClose}>{t("Cancel")}</button><button className="btn-primary" onClick={save}>{t("Save")}</button></>}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={t("Group name")} required><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        <Field label={t("Group name")} required><input className="input" dir="auto" maxLength={200} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <Field label={t("Instructor")}>
           <select className="input" value={f.instructorId} onChange={(e) => setF({ ...f, instructorId: e.target.value })}>
             <option value="">{t("None")}</option>

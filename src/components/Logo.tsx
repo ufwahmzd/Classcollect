@@ -10,9 +10,9 @@ export function LogoMark({ size = 40 }: { size?: number }) {
 
 export function Logo({ small, light }: { small?: boolean; light?: boolean }) {
   return (
-    <div className="flex items-center gap-2.5">
+    <div className="flex min-w-0 items-center gap-2.5">
       <LogoMark size={small ? 30 : 40} />
-      <span className={`font-bold tracking-tight ${small ? "text-base" : "text-xl"} ${light ? "text-white" : ""}`}>ClassCollect</span>
+      <span className={`truncate font-bold tracking-tight ${small ? "text-base" : "text-xl"} ${light ? "text-white" : ""}`}>ClassCollect</span>
     </div>
   );
 }

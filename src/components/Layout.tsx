@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   LayoutGrid, Users, BookOpen, CalendarCheck, Wallet, CalendarClock, Receipt, BarChart3,
-  GraduationCap, CalendarRange, Settings, LogOut, Menu, X, Languages, Moon, Sun, Loader2, CloudCheck, ShieldCheck, Library, type LucideIcon,
+  GraduationCap, CalendarRange, Settings, LogOut, Menu, X, Languages, Moon, Sun, Loader2, CloudCheck, ShieldCheck, WifiOff, Library, type LucideIcon,
 } from "lucide-react";
 import { useDb, useUser, signOut, useAppState, dismissSyncError, usePlatform } from "../lib/store";
 import { effectivePlan } from "../lib/logic";
@@ -34,12 +34,12 @@ const NAV = [
   ] },
 ];
 
-export function LangButton({ className }: { className?: string }) {
+export function LangButton({ className, compact }: { className?: string; compact?: boolean }) {
   const { lang, setLang } = useI18n();
   return (
     <button className={`btn-secondary ${className ?? ""}`} onClick={() => setLang(lang === "ar" ? "en" : "ar")} aria-label="Switch language">
       <Languages size={16} />
-      <span>{lang === "ar" ? "English" : "العربية"}</span>
+      <span className={compact ? "hidden sm:inline" : ""}>{lang === "ar" ? "English" : "العربية"}</span>
     </button>
   );
 }
@@ -53,11 +53,32 @@ export function ThemeButton() {
   );
 }
 
+/** Whether the device says it's online. */
+export function useOnline() {
+  const [on, setOn] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const up = () => setOn(true), down = () => setOn(false);
+    window.addEventListener("online", up); window.addEventListener("offline", down);
+    return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); };
+  }, []);
+  return on;
+}
+
 /** Cloud saving state: "Saving…" while changes are on their way, or the last error. */
 function SyncStatus() {
-  const { mode, saving, syncError } = useAppState();
+  const { mode, saving, syncError, offline } = useAppState();
   const { t } = useI18n();
+  const online = useOnline();
   if (!mode) return null;
+  if (mode === "cloud" && (offline || !online)) {
+    return (
+      <span role="status" className="flex max-w-[11rem] items-center gap-1.5 truncate rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-800 sm:max-w-md dark:bg-amber-500/10 dark:text-amber-200"
+        title={t("You're offline. Your changes are kept and saved when the connection is back.")} data-testid="offline">
+        <WifiOff size={14} className="shrink-0" />
+        <span className="truncate">{saving > 0 ? t("Offline · {n} waiting to save", { n: saving }) : t("Offline")}</span>
+      </span>
+    );
+  }
   if (syncError) {
     return (
       <button role="alert" onClick={dismissSyncError} title={t("Dismiss")}
@@ -140,12 +161,12 @@ export function Shell({ title, subtitle, groups, footer, person }: {
       )}
       <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6 dark:border-slate-800 dark:bg-slate-900/90">
         <button className="icon-btn size-9 lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu"><Menu size={20} /></button>
-        <div className="lg:hidden"><Logo small /></div>
-        <div className="ms-auto flex items-center gap-2 sm:gap-3">
+        <div className="min-w-0 lg:hidden"><Logo small /></div>
+        <div className="ms-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
           <SyncStatus />
           <InstallButton compact />
           <ThemeButton />
-          <LangButton className="px-3" />
+          <LangButton className="px-3" compact />
           {person && (
             <div className="hidden items-center gap-3 border-s border-slate-200 ps-3 sm:flex dark:border-slate-700">
               <div className="grid size-9 place-items-center rounded-full bg-brand-50 font-semibold text-brand-600 dark:bg-brand-600/20">{person.name.charAt(0)}</div>

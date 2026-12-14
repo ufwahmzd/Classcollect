@@ -42,8 +42,10 @@ interface State {
   loading: boolean;
   /** True after opening a password-reset link: show "choose a new password". */
   recovery: boolean;
-  /** Number of cloud writes still in flight. */
+  /** Number of cloud writes not yet saved (in flight or waiting for the connection). */
   saving: number;
+  /** A save couldn't reach the server: changes wait and are retried. */
+  offline: boolean;
   /** Last cloud error, shown to the user. */
   syncError: string | null;
   /** A message for the sign-in page, e.g. after opening an email link. */
@@ -206,6 +208,7 @@ let state: State = {
   loading: cloud.enabled,
   recovery: false,
   saving: 0,
+  offline: false,
   syncError: null,
   notice: null,
   ...(demoUser ? demoViews(demoDb, demoUser) : { billing: null, platform: null }),
@@ -313,23 +316,63 @@ export function resetDemo() {
 
 // ---------------------------------------------------------------- cloud saving
 
-let chain: Promise<void> = Promise.resolve();
 
 /** Counts local edits, so a background refresh never overwrites one. */
 let edits = 0;
 
+const pending: cloud.Changes[] = [];
+let flushing = false;
+let retry: number | undefined;
+
+const isNetworkError = (e: unknown) => cloud.describeError(e).startsWith("Can't reach the server");
+
 function queueSave(changes: cloud.Changes) {
   if (cloud.isEmpty(changes)) return;
   edits++;
-  set({ saving: state.saving + 1, syncError: null });
-  chain = chain
-    .then(() => cloud.save(changes))
-    .then(() => set({ saving: state.saving - 1 }))
-    .catch(async (e: unknown) => {
-      set({ saving: state.saving - 1, syncError: cloud.describeError(e) });
-      // The screen showed a change that didn't reach the server: load the truth.
-      await reload().catch(() => undefined);
-    });
+  pending.push(changes);
+  set({ saving: pending.length, syncError: null });
+  void flush();
+}
+
+/**
+ * Send waiting changes in order. On a bad connection they stay queued and are
+ * retried (every 10 seconds and when the device comes back online), so nothing
+ * typed while offline is lost. Saves are upserts and deletes, so a retry after
+ * a request that did arrive is harmless.
+ */
+async function flush() {
+  if (flushing || state.mode !== "cloud") return;
+  flushing = true;
+  window.clearTimeout(retry);
+  try {
+    while (pending.length) {
+      try {
+        await cloud.save(pending[0]);
+        pending.shift();
+        set({ saving: pending.length, offline: false });
+      } catch (e) {
+        if (isNetworkError(e)) {
+          set({ offline: true, saving: pending.length });
+          retry = window.setTimeout(() => void flush(), 10_000);
+          return;
+        }
+        pending.shift();
+        set({ saving: pending.length, offline: false, syncError: cloud.describeError(e) });
+        // The screen showed a change that didn't reach the server: load the truth.
+        await reload().catch(() => undefined);
+      }
+    }
+  } finally {
+    flushing = false;
+  }
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("online", () => void flush());
+  // Closing the app with changes still waiting would lose them: ask first.
+  window.addEventListener("beforeunload", (e) => {
+    if (pending.length) e.preventDefault();
+  });
 }
 
 /** Re-read the signed-in user's center from Supabase. */
@@ -355,7 +398,8 @@ async function reload(background = false): Promise<boolean> {
 
 async function endCloudSession(message: string | null) {
   await cloud.signOut().catch(() => undefined);
-  set({ mode: null, db: emptyDb(), user: null, saving: 0, syncError: message, billing: null, platform: null });
+  pending.length = 0;
+  set({ mode: null, db: emptyDb(), user: null, saving: 0, offline: false, syncError: message, billing: null, platform: null });
 }
 
 // Pick up changes made by colleagues (or by the center, for students) when
