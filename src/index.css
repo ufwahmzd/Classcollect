@@ -65,3 +65,26 @@
       dark:bg-slate-800 dark:text-slate-300;
   }
 }
+
+/* Page change from the side menu: a short fade and rise. */
+@keyframes page-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.page-enter { animation: page-enter .28s ease-out both; }
+
+/* Accent bar that grows on the active side-menu item. */
+@keyframes nav-bar { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.nav-active::before {
+  content: ""; position: absolute; inset-inline-start: 0; top: 8px; bottom: 8px; width: 3px;
+  border-radius: 999px; background: var(--color-brand-500); animation: nav-bar .25s ease-out both;
+}
+
+/* Phone menu slides in from the side (mirrored for Arabic). */
+@keyframes drawer-in { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes drawer-in-rtl { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+.drawer-in { animation: drawer-in .25s ease-out both; }
+[dir="rtl"] .drawer-in { animation-name: drawer-in-rtl; }
+.drawer-fade { animation: fade-in .25s ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter, .nav-active::before, .drawer-in, .drawer-fade { animation: none; }
+}
