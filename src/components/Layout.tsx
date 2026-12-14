@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   LayoutGrid, Users, BookOpen, CalendarCheck, Wallet, CalendarClock, Receipt, BarChart3,
-  GraduationCap, Settings, LogOut, Menu, X, Languages, Moon, Sun, Loader2, CloudCheck, ShieldCheck, Library, type LucideIcon,
+  GraduationCap, CalendarRange, Settings, LogOut, Menu, X, Languages, Moon, Sun, Loader2, CloudCheck, ShieldCheck, Library, type LucideIcon,
 } from "lucide-react";
 import { useDb, useUser, signOut, useAppState, dismissSyncError, usePlatform } from "../lib/store";
 import { effectivePlan } from "../lib/logic";
@@ -18,6 +18,7 @@ const NAV = [
     { to: "/", label: "Dashboard", icon: LayoutGrid, end: true },
     { to: "/courses", label: "Courses", icon: BookOpen },
     { to: "/material", label: "Course material", icon: Library },
+    { to: "/timetable", label: "Timetable", icon: CalendarRange },
     { to: "/attendance", label: "Attendance", icon: CalendarCheck },
     { to: "/students", label: "Students", icon: Users },
     { to: "/instructors", label: "Instructors", icon: GraduationCap },

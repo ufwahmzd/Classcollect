@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { BookOpen, CalendarDays, ClipboardList, Clock, FileBarChart, LayoutGrid, LogIn, LogOut, Timer, Users } from "lucide-react";
+import { BookOpen, CalendarDays, CalendarRange, ClipboardList, Clock, FileBarChart, LayoutGrid, LogIn, LogOut, Timer, Users } from "lucide-react";
 import { clock, useDb, useUser } from "../../lib/store";
 import { useI18n } from "../../lib/i18n";
 import { hoursText, instructorGroups, monthShifts, openShift, shiftMinutes, teacherCourses, teacherStudents, upcomingClasses } from "../../lib/logic";
@@ -10,6 +10,7 @@ import { Shell, type NavGroup } from "../../components/Layout";
 import { TeacherCourse } from "../../components/Materials";
 import { TeacherAttendance } from "../../components/QrAttendance";
 import { MonthPicker } from "../../components/Reports";
+import { Timetable, timetableFor } from "../../components/Timetable";
 import type { Instructor } from "../../lib/types";
 
 /** The signed-in instructor, if any. */
@@ -55,6 +56,7 @@ export function TeacherLayout() {
   const nav: NavGroup[] = [
     { section: "Teaching", items: [
       { to: "/", label: "Today", icon: LayoutGrid, end: true },
+      { to: "/timetable", label: "Timetable", icon: CalendarRange },
       { to: "/courses", label: "My courses", icon: BookOpen, badge: badge(toGrade, t("Answers to grade")) },
       { to: "/students", label: "My students", icon: Users },
       { to: "/reports", label: "Monthly reports", icon: FileBarChart },
@@ -288,3 +290,17 @@ export function TeacherCourses() {
   );
 }
 
+
+/** The instructor's week. */
+export function TeacherTimetable() {
+  const db = useDb();
+  const me = useMe();
+  const { t } = useI18n();
+  if (!me) return null;
+  return (
+    <>
+      <PageHeader title={t("Timetable")} subtitle={t("Your classes this week, for every course you teach.")} />
+      <div className="card"><Timetable items={timetableFor(db, instructorGroups(db, me.id), "group")} /></div>
+    </>
+  );
+}
