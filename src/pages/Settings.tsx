@@ -65,6 +65,7 @@ function CenterSettings() {
         <textarea className="input" rows={2} value={f.receiptFooter} onChange={(e) => { setF({ ...f, receiptFooter: e.target.value }); setSaved(false); }} />
       </Field>
       <InstaPaySettingsForm />
+      <MaterialAccessForm />
       <div className="flex items-center gap-3">
         <button className="btn-primary" onClick={save}>{t("Save changes")}</button>
         {saved && <span className="flex items-center gap-1 text-sm text-emerald-600"><Check size={16} />{t("Saved")}</span>}
@@ -115,6 +116,31 @@ function InstaPaySettingsForm() {
       <div className="mt-4 flex items-center gap-3">
         <button className="btn-secondary" onClick={save}>{t("Save InstaPay settings")}</button>
         {msg && <span className={`flex items-center gap-1 text-sm ${msg.ok ? "text-emerald-600" : "text-red-600"}`}>{msg.ok && <Check size={16} />}{msg.text}</span>}
+      </div>
+    </div>
+  );
+}
+
+/** When students can open course material. */
+function MaterialAccessForm() {
+  const db = useDb();
+  const { t } = useI18n();
+  const [v, setV] = useState(db.center.materialsAccess ?? "paid");
+  const [saved, setSaved] = useState(false);
+  return (
+    <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+      <div className="font-medium">{t("Course material")}</div>
+      <p className="mt-0.5 text-sm text-slate-500">{t("Students only see a course's material and assignments once they're enrolled and have paid.")}</p>
+      <div className="mt-3 space-y-2">
+        {([["paid", "After the first payment (paused while an installment is overdue)"], ["paid-up", "Only when the course is fully paid"]] as const).map(([k, label]) => (
+          <label key={k} className="flex items-center gap-2 text-sm">
+            <input type="radio" name="materialsAccess" className="accent-brand-600" checked={v === k} onChange={() => { setV(k); setSaved(false); }} />{t(label)}
+          </label>
+        ))}
+      </div>
+      <div className="mt-3 flex items-center gap-3">
+        <button className="btn-secondary" onClick={() => { mutate((d) => { d.center.materialsAccess = v; }); setSaved(true); }}>{t("Save")}</button>
+        {saved && <span className="flex items-center gap-1 text-sm text-emerald-600"><Check size={16} />{t("Saved")}</span>}
       </div>
     </div>
   );

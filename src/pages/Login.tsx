@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Sparkles, GraduationCap, Info, MailCheck } from "lucide-react";
+import { Sparkles, GraduationCap, BookOpen, Info, MailCheck } from "lucide-react";
 import { DEMO_ACCOUNTS, isCloudConfigured, requestPasswordReset, signIn, useAppState, dismissSyncError } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import { AuthShell, FormError } from "../components/AuthShell";
@@ -77,6 +77,10 @@ export default function Login() {
           <GraduationCap size={18} className="text-brand-600" />{t("Try the student portal demo")}
         </button>
         <div className="mt-1 text-xs text-slate-500" dir="ltr">{DEMO_ACCOUNTS.student.email} / {DEMO_ACCOUNTS.student.password}</div>
+        <button className="btn-ghost mt-3 w-full" onClick={() => demo(DEMO_ACCOUNTS.instructor)}>
+          <BookOpen size={18} className="text-brand-600" />{t("Try the instructor demo")}
+        </button>
+        <div className="mt-1 text-xs text-slate-500" dir="ltr">{DEMO_ACCOUNTS.instructor.email} / {DEMO_ACCOUNTS.instructor.password}</div>
         {isCloudConfigured && <div className="mt-3 text-xs text-slate-500">{t("The demo is sample data kept in your browser only.")}</div>}
       </div>
 

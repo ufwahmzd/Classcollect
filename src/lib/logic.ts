@@ -1,7 +1,7 @@
 // Business rules computed from the raw records. Nothing here is stored, so the
 // numbers on every screen always agree with each other.
 
-import type { AttendanceMark, Db, Enrollment, Installment } from "./types";
+import type { AttendanceMark, Db, Enrollment, Installment, Material } from "./types";
 import { daysBetween, today } from "./dates";
 
 export const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -148,4 +148,50 @@ export function pendingInstaPay(db: Db, enrollmentId: string): number {
 /** Normalise an InstaPay transaction reference the way the server does. */
 export function cleanReference(ref: string): string {
   return ref.replace(/\s/g, "").toUpperCase();
+}
+
+// ---------------------------------------------------------------- course material
+
+export type LockReason = "unpaid" | "overdue" | "not-paid-up" | "withdrawn";
+
+/**
+ * Whether a student may open the material of the course in this enrollment.
+ * The same rule runs on the server (cc_material_open in supabase/schema.sql).
+ */
+export function materialAccess(db: Db, e: Enrollment, asOf = today()): { open: true } | { open: false; reason: LockReason } {
+  if (e.status === "withdrawn") return { open: false, reason: "withdrawn" };
+  const paid = paidForEnrollment(db, e.id);
+  if (db.center.materialsAccess === "paid-up") {
+    return paid >= e.agreedPrice - 0.005 ? { open: true } : { open: false, reason: "not-paid-up" };
+  }
+  if (e.agreedPrice > 0 && paid <= 0) return { open: false, reason: "unpaid" };
+  if (installmentsForEnrollment(db, e.id, asOf).some((i) => i.status === "overdue")) return { open: false, reason: "overdue" };
+  return { open: true };
+}
+
+/** Material and assignments posted for this group or its whole course, newest first. */
+export function materialsForGroup(db: Db, groupId: string): Material[] {
+  const g = db.groups.find((x) => x.id === groupId);
+  if (!g) return [];
+  return db.materials
+    .filter((m) => m.courseId === g.courseId && (m.groupId === null || m.groupId === groupId))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+/** Groups an instructor teaches: their own, plus unassigned groups of their courses. */
+export function instructorGroups(db: Db, instructorId: string) {
+  return db.groups.filter((g) => g.instructorId === instructorId
+    || (g.instructorId === null && db.courses.find((c) => c.id === g.courseId)?.instructorId === instructorId));
+}
+
+/** Students currently in the groups a material is meant for. */
+export function materialAudience(db: Db, m: Material) {
+  const groups = db.groups.filter((g) => g.courseId === m.courseId && (m.groupId === null || g.id === m.groupId)).map((g) => g.id);
+  return db.enrollments.filter((e) => groups.includes(e.groupId) && e.status !== "withdrawn");
+}
+
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }

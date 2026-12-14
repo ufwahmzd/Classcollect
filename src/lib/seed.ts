@@ -4,7 +4,7 @@
 
 import type {
   AttendanceMark, ClassSlot, Course, Db, Enrollment, Expense, Group, Installment,
-  Instructor, Payment, PaymentMethod, PaymentRequest, Session, Staff, Student,
+  Instructor, Payment, PaymentMethod, PaymentRequest, Material, Submission, Session, Staff, Student,
 } from "./types";
 import { addDays, addMonths, classDates, today } from "./dates";
 import { round2 } from "./logic";
@@ -32,7 +32,7 @@ export function seedDb(): Db {
 
   const instructors: Instructor[] = [
     { id: "ins_karim", name: "Karim Fathy", phone: "01001234501", email: "karim@example.com", commissionType: "percent", commissionValue: 30, paidOut: 9000 },
-    { id: "ins_mona", name: "Mona Adel", phone: "01001234502", email: "mona@example.com", commissionType: "fixed", commissionValue: 400, paidOut: 4000 },
+    { id: "ins_mona", name: "Mona Adel", phone: "01001234502", email: "instructor@classcollect.app", commissionType: "fixed", commissionValue: 400, paidOut: 4000, portal: "active", portalPassword: hashPassword("Demo@Teacher2026") },
     { id: "ins_omar", name: "Omar Hesham", phone: "01001234503", email: "omar@example.com", commissionType: "fixed", commissionValue: 300, paidOut: 2400 },
     { id: "ins_sara", name: "Sara Nabil", phone: "01001234504", email: "sara@example.com", commissionType: "percent", commissionValue: 35, paidOut: 3000 },
     { id: "ins_youssef", name: "Youssef Samir", phone: "01001234505", email: "youssef@example.com", commissionType: "percent", commissionValue: 25, paidOut: 0 },
@@ -226,6 +226,8 @@ export function seedDb(): Db {
     break;
   }
 
+  const { materials, submissions } = demoMaterials(T, enrollments, rand);
+
   return {
     version: DB_VERSION,
     center: {
@@ -249,7 +251,40 @@ export function seedDb(): Db {
     sessions,
     expenses,
     paymentRequests,
+    materials,
+    submissions,
   };
+}
+
+/** Sample course material and assignments, with some answers already in. */
+export function demoMaterials(T: string, enrollments: Enrollment[], rand: () => number = Math.random) {
+  const at = (days: number, h = 10) => `${addDays(T, days)}T${String(h).padStart(2, "0")}:00:00.000Z`;
+  const pdf = (id: string, name: string, size: number) => ({ path: `demo/${id}/${name}`, name, size, type: "application/pdf" });
+  const base = { link: "", files: [], body: "" };
+  const materials: Material[] = [
+    { ...base, id: "mat_eng1", courseId: "crs_eng", groupId: null, kind: "material", title: "Course outline and book list", body: "What we cover each week, how you are assessed, and the books to buy.", files: [pdf("mat_eng1", "GE-B1 course outline.pdf", 182_000)], instructorId: "ins_mona", createdAt: at(-38), updatedAt: at(-38) },
+    { ...base, id: "mat_eng2", courseId: "crs_eng", groupId: null, kind: "material", title: "Unit 3: Travel vocabulary", body: "Word list from class, and a short video to practise the pronunciation.", link: "https://www.youtube.com/results?search_query=travel+vocabulary+b1", files: [pdf("mat_eng2", "Unit 3 vocabulary.pdf", 96_000)], instructorId: "ins_mona", createdAt: at(-12), updatedAt: at(-12) },
+    { ...base, id: "mat_eng3", courseId: "crs_eng", groupId: "grp_engE", kind: "assignment", title: "Listening worksheet 2", body: "Listen to the recording from class and answer questions 1–10.", files: [pdf("mat_eng3", "Listening worksheet 2.pdf", 64_000)], dueDate: addDays(T, -3), maxScore: 10, instructorId: "ins_mona", createdAt: at(-10), updatedAt: at(-10) },
+    { ...base, id: "mat_eng4", courseId: "crs_eng", groupId: null, kind: "assignment", title: "Essay: a place I'd like to visit", body: "Write 150–200 words. Use at least five words from Unit 3. Upload a Word file or a photo of your handwriting.", dueDate: addDays(T, 5), maxScore: 20, instructorId: "ins_mona", createdAt: at(-2), updatedAt: at(-2) },
+    { ...base, id: "mat_web1", courseId: "crs_web", groupId: null, kind: "material", title: "Week 1 slides: HTML basics", body: "", files: [pdf("mat_web1", "Week 1 - HTML basics.pdf", 1_250_000)], instructorId: "ins_karim", createdAt: at(-45), updatedAt: at(-45) },
+    { ...base, id: "mat_web2", courseId: "crs_web", groupId: "grp_web3", kind: "assignment", title: "Build your profile page", body: "One HTML page about yourself with a heading, a photo, a list and a link. Upload it as a ZIP.", dueDate: addDays(T, 9), maxScore: 100, instructorId: "ins_karim", createdAt: at(-4), updatedAt: at(-4) },
+  ];
+  // Most of the evening English group handed in the worksheet; some are graded.
+  const submissions: Submission[] = [];
+  let n = 0;
+  for (const e of enrollments) {
+    if (e.groupId !== "grp_engE" || e.status === "withdrawn" || e.studentId === "stu_dina") continue;
+    if (rand() < 0.25) continue;
+    const id = `sub_${++n}`;
+    const graded = n % 2 === 0;
+    submissions.push({
+      id, materialId: "mat_eng3", studentId: e.studentId, note: n === 1 ? "I wasn't sure about question 7." : "",
+      files: [{ path: `demo/${id}/worksheet.pdf`, name: "worksheet.pdf", size: 40_000 + n * 3000, type: "application/pdf" }],
+      submittedAt: at(-4 - (n % 3), 20),
+      ...(graded ? { score: 6 + (n % 5), feedback: "Good work. Check your spelling of the past tense.", gradedAt: at(-2, 12) } : {}),
+    });
+  }
+  return { materials, submissions };
 }
 
 /** An empty database, used while signed out and as the start of a real center. */
@@ -258,6 +293,6 @@ export function emptyDb(): Db {
     version: DB_VERSION,
     center: { name: "", address: "", phone: "", plan: "free", defaultLang: "en", receiptFooter: "", nextReceiptNo: 1 },
     staff: [], instructors: [], courses: [], groups: [], students: [],
-    enrollments: [], installments: [], payments: [], sessions: [], expenses: [], paymentRequests: [],
+    enrollments: [], installments: [], payments: [], sessions: [], expenses: [], paymentRequests: [], materials: [], submissions: [],
   };
 }
