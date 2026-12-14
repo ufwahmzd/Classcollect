@@ -78,7 +78,7 @@ function Due({ m, answer }: { m: Material; answer?: Submission }) {
 }
 
 /** One post: material or an assignment. */
-function PostCard({ m, actions, children, scope }: { m: Material; actions?: React.ReactNode; children?: React.ReactNode; scope?: string }) {
+export function PostCard({ m, actions, children, scope }: { m: Material; actions?: React.ReactNode; children?: React.ReactNode; scope?: string }) {
   const { t, date } = useI18n();
   const link = safeLink(m.link);
   return (
@@ -106,7 +106,7 @@ function PostCard({ m, actions, children, scope }: { m: Material; actions?: Reac
   );
 }
 
-function useScopeLabel() {
+export function useScopeLabel() {
   const db = useDb();
   const { t } = useI18n();
   return (m: Material) => m.groupId ? (db.groups.find((g) => g.id === m.groupId)?.name ?? "—") : t("All groups");
@@ -321,14 +321,19 @@ export function StudentClassroom({ studentId, onPay }: { studentId: string; onPa
   const db = useDb();
   const { t, date } = useI18n();
   const [handIn, setHandIn] = useState<Material | null>(null);
-  const enrolls = studentEnrollments(db, studentId).filter((x) => x.enrollment.status !== "withdrawn");
-  if (!enrolls.length) return <Empty>{t("You're not in any course yet.")}</Empty>;
+  const [course, setCourse] = useState("all");
+  const [kind, setKind] = useState<KindFilter>("all");
+  const all = studentEnrollments(db, studentId).filter((x) => x.enrollment.status !== "withdrawn");
+  if (!all.length) return <Empty>{t("You're not in any course yet.")}</Empty>;
+  const enrolls = all.filter((x) => course === "all" || x.enrollment.id === course);
   return (
     <div className="space-y-6 p-4">
+      <MaterialFilters kind={kind} setKind={setKind}
+        courses={all.length > 1 ? all.map((x) => ({ id: x.enrollment.id, name: x.courseName })) : undefined} course={course} setCourse={setCourse} />
       {enrolls.map((info) => {
         const e = info.enrollment;
         const access = materialAccess(db, e);
-        const posts = materialsForGroup(db, e.groupId);
+        const posts = materialsForGroup(db, e.groupId).filter((m) => kind === "all" || m.kind === kind);
         return (
           <section key={e.id} data-testid="classroom-course">
             <h3 className="mb-3 font-semibold">{info.courseName} <span className="text-sm font-normal text-slate-500">· {info.groupName}</span></h3>
@@ -342,7 +347,7 @@ export function StudentClassroom({ studentId, onPay }: { studentId: string; onPa
                 {onPay && info.balance > 0 && <button className="btn bg-[#5b2d90] text-white hover:bg-[#4a2376]" onClick={onPay}>{t("Pay with InstaPay")}</button>}
               </div>
             ) : posts.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500 dark:border-slate-700">{t("Your instructor hasn't posted anything yet.")}</p>
+              <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500 dark:border-slate-700">{t(kind === "all" ? "Your instructor hasn't posted anything yet." : "Nothing of this kind yet.")}</p>
             ) : (
               <div className="space-y-3">
                 {posts.map((m) => {
@@ -409,6 +414,37 @@ function HandInDialog({ m, studentId, onClose }: { m: Material; studentId: strin
         {err && <p className="text-sm text-red-600" role="alert">{err}</p>}
       </div>
     </Modal>
+  );
+}
+
+// ---------------------------------------------------------------- filters
+
+export type KindFilter = "all" | Material["kind"];
+
+/** "All / Material / Assignments" chips, and a course picker when there's a choice. */
+export function MaterialFilters({ kind, setKind, courses, course, setCourse }: {
+  kind: KindFilter; setKind: (k: KindFilter) => void;
+  courses?: { id: string; name: string }[]; course?: string; setCourse?: (c: string) => void;
+}) {
+  const { t } = useI18n();
+  const chip = (k: KindFilter, label: string, Icon?: typeof BookOpen) => (
+    <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm ${kind === k ? "border-brand-600 bg-brand-50 font-medium text-brand-700 dark:bg-brand-600/20 dark:text-white" : "border-slate-200 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:text-slate-300"}`}>
+      {Icon && <Icon size={14} />}{label}
+    </button>
+  );
+  return (
+    <div className="flex flex-wrap items-center gap-2" data-testid="material-filters">
+      {chip("all", t("All"))}
+      {chip("material", t("Material"), BookOpen)}
+      {chip("assignment", t("Assignments"), ClipboardList)}
+      {courses && setCourse && (
+        <select className="input ms-auto w-auto min-w-[12rem]" aria-label={t("Course")} value={course} onChange={(e) => setCourse(e.target.value)}>
+          <option value="all">{t("All courses")}</option>
+          {courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      )}
+    </div>
   );
 }
 

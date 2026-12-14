@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Wallet, Smartphone, CheckCircle2, CalendarClock, CalendarCheck, User, MapPin, CalendarDays, LogOut, Download } from "lucide-react";
+import { Wallet, Smartphone, CalendarClock, CalendarCheck, User, MapPin, CalendarDays, LogOut, Download, BookOpen, ClipboardList, ArrowRight } from "lucide-react";
 import { signOut, useDb, useUser } from "../../lib/store";
 import { useI18n } from "../../lib/i18n";
-import { attendanceFor, installmentsForEnrollment, materialAccess, materialsForGroup, studentEnrollments, studentTotals } from "../../lib/logic";
+import { assignmentsToDo, attendanceFor, installmentsForEnrollment, materialAccess, materialsForGroup, studentEnrollments, studentTotals, upcomingClasses } from "../../lib/logic";
+import { addDays, fromISO, today } from "../../lib/dates";
 import { StatCard, Tabs, Badge, Empty } from "../../components/ui";
 import { ScheduleChips, InstallmentBadge, ActiveBadge } from "../../components/bits";
 import { LangButton, ThemeButton } from "../../components/Layout";
@@ -12,14 +13,14 @@ import { METHOD_LABEL } from "../../components/dialogs";
 import { MyInstaPayPayments, PayWithInstaPay, payableEnrollments } from "../../components/InstaPay";
 import { StudentClassroom } from "../../components/Materials";
 
-type Tab = "courses" | "material" | "payments" | "installments" | "attendance";
+type Tab = "material" | "courses" | "attendance" | "payments" | "installments";
 
 /** Read-only portal a student sees after signing in. */
 export default function Portal() {
   const db = useDb();
   const user = useUser();
-  const { t, money, date, num, setLang } = useI18n();
-  const [tab, setTab] = useState<Tab>("courses");
+  const { t, money, date, num, setLang, time, weekday } = useI18n();
+  const [tab, setTab] = useState<Tab>("material");
   const [paying, setPaying] = useState(false);
 
   // First visit opens in the center's default language.
@@ -43,6 +44,12 @@ export default function Portal() {
   const myRequests = db.paymentRequests.filter((r) => r.studentId === s.id);
   const waiting = myRequests.filter((r) => r.status === "pending").length;
   const sessions = db.sessions.filter((x) => x.marks[s.id]).sort((a, b) => b.date.localeCompare(a.date));
+  const T = today();
+  const classes = upcomingClasses(db, T, 14, enrolls.map((e) => e.enrollment.groupId), 3);
+  const todo = assignmentsToDo(db, s.id);
+  const openPosts = enrolls.flatMap((e) => (materialAccess(db, e.enrollment).open ? materialsForGroup(db, e.enrollment.groupId) : []));
+  const newThisWeek = openPosts.filter((m) => m.createdAt.slice(0, 10) >= addDays(T, -7)).length;
+  const toMaterial = () => { setTab("material"); document.getElementById("learning")?.scrollIntoView({ behavior: "smooth", block: "start" }); };
 
   return (
     <div className="min-h-screen">
@@ -64,38 +71,70 @@ export default function Portal() {
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
         <h1 className="text-2xl font-bold sm:text-3xl">{t("Hello, {name}", { name: s.name.split(" ")[0] })}</h1>
-        <p className="mt-1 text-slate-500">{t("Your courses, payments and attendance at {center}", { center: db.center.name })}</p>
+        <p className="mt-1 text-slate-500">{t("Your learning at {center}", { center: db.center.name })}</p>
 
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard label={t("Remaining balance")} value={<span className={overdue ? "text-red-600" : ""}>{money(totals.balance)}</span>} icon={<Wallet size={20} />} tone={overdue ? "red" : "amber"}
-            hint={t("of {total} total fees", { total: money(totals.fees) })} />
-          <StatCard label={t("Total paid")} value={money(totals.paid)} icon={<CheckCircle2 size={20} />} tone="green" />
-          <StatCard label={t("Next installment")} value={next ? money(next.remaining) : "—"} icon={<CalendarClock size={20} />} tone="indigo"
-            hint={next ? (next.status === "overdue" ? <span className="text-red-600">{t("Overdue since {d}", { d: date(next.installment.dueDate) })}</span> : t("Due {d}", { d: date(next.installment.dueDate) })) : t("All paid")} />
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="learning-stats">
+          <StatCard label={t("My courses")} value={num(enrolls.length)} icon={<BookOpen size={20} />} tone="indigo"
+            hint={t("{n} new posts this week", { n: num(newThisWeek) })} />
+          <StatCard label={t("To hand in")} value={num(todo.length)} icon={<ClipboardList size={20} />} tone={todo.some((x) => x.m.dueDate && x.m.dueDate < T) ? "red" : "amber"}
+            hint={todo[0]?.m.dueDate ? t("Next due {d}", { d: date(todo[0].m.dueDate) }) : t("Nothing due")} />
           <StatCard label={t("Attendance")} value={att.rate == null ? "—" : `${num(att.rate, 1)}%`} icon={<CalendarCheck size={20} />} tone="sky" hint={t("Present or late, across all classes")} />
+          <StatCard label={t("Remaining balance")} value={<span className={overdue ? "text-red-600" : ""}>{money(totals.balance)}</span>} icon={<Wallet size={20} />} tone={overdue ? "red" : "green"}
+            hint={next ? (next.status === "overdue" ? <span className="text-red-600">{t("Overdue since {d}", { d: date(next.installment.dueDate) })}</span> : t("Next {a} due {d}", { a: money(next.remaining), d: date(next.installment.dueDate) })) : t("All paid")} />
         </div>
 
-        {(canPay || waiting > 0) && (
-          <div className="mt-6 flex flex-wrap items-center gap-3 rounded-xl border border-[#5b2d90]/20 bg-[#5b2d90]/5 p-4 dark:border-[#a77bd9]/30 dark:bg-[#5b2d90]/15">
-            <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-[#5b2d90] text-white"><Smartphone size={20} /></div>
-            <div className="min-w-0 flex-1">
-              <div className="font-semibold">{t("Pay your fees with InstaPay")}</div>
-              <div className="text-sm text-slate-600 dark:text-slate-300">
-                {waiting > 0 ? t("{n} payment(s) waiting for the center to confirm.", { n: waiting }) : t("Send the money from your bank app, then tell us the reference. Your receipt appears once the center confirms.")}
-              </div>
-            </div>
-            {canPay && <button className="btn bg-[#5b2d90] text-white hover:bg-[#4a2376]" onClick={() => setPaying(true)}>{t("Pay with InstaPay")}</button>}
+        <div className="mt-6 grid gap-6 lg:grid-cols-2" data-testid="up-next">
+          <div className="card min-w-0">
+            <div className="border-b border-slate-100 px-5 py-4 dark:border-slate-800"><h2 className="font-semibold">{t("Next classes")}</h2></div>
+            {classes.length ? (
+              <ul>
+                {classes.map((u, i) => (
+                  <li key={i} className="flex items-center gap-3 border-b border-slate-100 px-5 py-3 last:border-0 dark:border-slate-800">
+                    <div className="w-12 shrink-0 rounded-lg bg-slate-100 py-1 text-center dark:bg-slate-800">
+                      <div className="text-[11px] font-semibold text-slate-500 uppercase">{weekday(fromISO(u.date).getDay())}</div>
+                      <div className="font-bold">{num(fromISO(u.date).getDate())}</div>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium" dir="auto">{u.course}</div>
+                      <div className="truncate text-sm text-slate-500" dir="auto">{time(u.start)} – {time(u.end)}{u.room && <> · {u.room}</>}{u.instructor && <> · {u.instructor}</>}</div>
+                    </div>
+                    {u.date === T && <Badge tone="green">{t("Today")}</Badge>}
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="p-5 text-sm text-slate-500">{t("No classes in the next two weeks.")}</p>}
           </div>
-        )}
-        {paying && <PayWithInstaPay studentId={s.id} onClose={() => { setPaying(false); setTab("payments"); }} />}
+          <div className="card min-w-0">
+            <div className="border-b border-slate-100 px-5 py-4 dark:border-slate-800"><h2 className="font-semibold">{t("Assignments to hand in")}</h2></div>
+            {todo.length ? (
+              <ul>
+                {todo.slice(0, 4).map(({ m, enrollment }) => {
+                  const late = !!m.dueDate && m.dueDate < T;
+                  return (
+                    <li key={m.id} className="flex items-center gap-3 border-b border-slate-100 px-5 py-3 last:border-0 dark:border-slate-800">
+                      <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-500/10"><ClipboardList size={17} /></div>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-medium" dir="auto">{m.title}</div>
+                        <div className={`truncate text-sm ${late ? "text-red-600" : "text-slate-500"}`}>
+                          {enrolls.find((e) => e.enrollment.id === enrollment.id)?.courseName} · {m.dueDate ? t(late ? "Was due {d}" : "Due {d}", { d: date(m.dueDate) }) : t("No due date")}
+                        </div>
+                      </div>
+                      <button className="btn-secondary btn-sm shrink-0" onClick={toMaterial}>{t("Open")}<ArrowRight size={14} className="rtl:rotate-180" /></button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : <p className="p-5 text-sm text-slate-500">{t("You're all caught up. New assignments show up here.")}</p>}
+          </div>
+        </div>
 
-        <div className="card mt-6">
+        <div className="card mt-6 scroll-mt-4" id="learning">
           <Tabs value={tab} onChange={setTab} tabs={[
+            { key: "material", label: t("Course material"), count: openPosts.length },
             { key: "courses", label: t("My courses"), count: enrolls.length },
-            { key: "material", label: t("Course material"), count: enrolls.reduce((n, e) => n + (materialAccess(db, e.enrollment).open ? materialsForGroup(db, e.enrollment.groupId).length : 0), 0) },
+            { key: "attendance", label: t("Attendance"), count: sessions.length },
             { key: "payments", label: t("Payments"), count: payments.length + waiting },
             { key: "installments", label: t("Installments"), count: insts.length },
-            { key: "attendance", label: t("Attendance"), count: sessions.length },
           ]} />
 
           {tab === "courses" && (
@@ -202,6 +241,19 @@ export default function Portal() {
             </div>
           )}
         </div>
+        {(canPay || waiting > 0) && (
+          <div className="mt-6 flex flex-wrap items-center gap-3 rounded-xl border border-[#5b2d90]/20 bg-[#5b2d90]/5 p-4 dark:border-[#a77bd9]/30 dark:bg-[#5b2d90]/15">
+            <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-[#5b2d90] text-white"><Smartphone size={20} /></div>
+            <div className="min-w-0 flex-1">
+              <div className="font-semibold">{t("Pay your fees with InstaPay")}</div>
+              <div className="text-sm text-slate-600 dark:text-slate-300">
+                {waiting > 0 ? t("{n} payment(s) waiting for the center to confirm.", { n: waiting }) : t("Send the money from your bank app, then tell us the reference. Your receipt appears once the center confirms.")}
+              </div>
+            </div>
+            {canPay && <button className="btn bg-[#5b2d90] text-white hover:bg-[#4a2376]" onClick={() => setPaying(true)}>{t("Pay with InstaPay")}</button>}
+          </div>
+        )}
+        {paying && <PayWithInstaPay studentId={s.id} onClose={() => { setPaying(false); setTab("payments"); }} />}
         <p className="mt-6 text-center text-sm text-slate-500">{t("For changes to your details or questions, contact your training center.")}</p>
       </main>
     </div>
