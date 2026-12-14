@@ -6,20 +6,21 @@
 // page always open the demo, real accounts always use Supabase.
 
 import { useSyncExternalStore } from "react";
-import type { Billing, Db, FileRef, InstaPaySettings, Material, PaidPlan, PlanId, Platform, Submission, SubscriptionRequest, User } from "./types";
+import type { AttendanceMark, Billing, CheckInResult, Db, FileRef, InstaPaySettings, Material, PaidPlan, PlanId, Platform, QrState, Session, Submission, SubscriptionRequest, User } from "./types";
 import { DB_VERSION, demoMaterials, emptyDb, seedDb } from "./seed";
 import { demoFiles, downloadBlob, fileProblem, fileType, safeName, toRef } from "./files";
 import { addDays, addMonths, today } from "./dates";
 import { hashPassword } from "./hash";
 import * as cloud from "./cloud";
 import { canWrite, roleOf } from "./roles";
-import { activeStudents, cleanReference, newId, paidForEnrollment, pendingInstaPay, PLANS, round2, studentLimit, subscriptionPeriod } from "./logic";
+import { activeStudents, cleanReference, instructorGroups, newId, paidForEnrollment, pendingInstaPay, PLANS, round2, studentLimit, subscriptionPeriod } from "./logic";
 
 export type Mode = "demo" | "cloud";
 
 const DB_KEY = "classcollect.demo.db";
 const USER_KEY = "classcollect.demo.user";
 const PLATFORM_KEY = "classcollect.demo.platform";
+const QR_KEY = "classcollect.demo.qr";
 /** The demo academy's id in the demo ClassCollect admin page. */
 const DEMO_CENTER = "demo";
 
@@ -199,6 +200,20 @@ let state: State = {
   notice: null,
   ...(demoUser ? demoViews(demoDb, demoUser) : { billing: null, platform: null }),
 };
+
+// In the demo, another tab of the same browser (say, the instructor's QR on
+// one tab and the student on another) may change the data: pick that up.
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (e.key !== DB_KEY || !e.newValue || state.mode !== "demo") return;
+    try {
+      const d = JSON.parse(e.newValue) as Db;
+      if (d.version === DB_VERSION) set({ db: migrate(d) });
+    } catch {
+      /* ignore a half-written value */
+    }
+  });
+}
 
 // ---------------------------------------------------------------- hooks used by screens
 
@@ -837,3 +852,160 @@ subscribe(() => {
     if (!i || i.portal !== "active") signOut();
   }
 });
+
+// ---------------------------------------------------------------- QR attendance
+// The real check-in runs in the database (cc_qr_* in supabase/schema.sql); the
+// demo below follows the same rules in this browser.
+
+interface DemoQr {
+  id: string;
+  groupId: string;
+  date: string;
+  sessionId: string;
+  secret: string;
+  instructorId: string;
+  lateAfter: number;
+  openedAt: number;
+  closedAt?: number;
+}
+
+const QR_STEP = 20_000; // the code changes every 20 seconds
+const QR_OPEN_FOR = 3 * 3600_000; // a QR left open stops working after 3 hours
+let demoAttempts: number[] = [];
+
+function demoQrs(): DemoQr[] {
+  try {
+    return JSON.parse(localStorage.getItem(QR_KEY) || "[]") as DemoQr[];
+  } catch {
+    return [];
+  }
+}
+function saveDemoQrs(list: DemoQr[]) {
+  localStorage.setItem(QR_KEY, JSON.stringify(list.filter((q) => Date.now() - q.openedAt < 2 * 86400_000)));
+}
+const qrWindow = (t: number) => Math.floor(t / QR_STEP);
+const qrCode = (secret: string, w: number) => String(parseInt(hashPassword(secret + ":" + w), 36) % 1_000_000).padStart(6, "0");
+const qrLive = (q: DemoQr, t = Date.now()) => !q.closedAt && t - q.openedAt <= QR_OPEN_FOR;
+
+function demoQrState(q: DemoQr): QrState {
+  const t = Date.now();
+  return {
+    id: q.id, groupId: q.groupId, date: q.date, sessionId: q.sessionId, lateAfter: q.lateAfter,
+    openedAt: new Date(q.openedAt).toISOString(), closed: !qrLive(q, t),
+    code: qrLive(q, t) ? qrCode(q.secret, qrWindow(t)) : null,
+    changesAt: (qrWindow(t) + 1) * QR_STEP, now: t,
+    marks: state.db.sessions.find((s) => s.id === q.sessionId)?.marks ?? {},
+  };
+}
+
+/** Save attendance marks in the demo whoever is signed in (the database does this for real accounts). */
+function demoSetMarks(sessionId: string, fn: (s: Session) => void) {
+  const draft = structuredClone(state.db);
+  const s = draft.sessions.find((x) => x.id === sessionId);
+  if (!s) return;
+  fn(s);
+  set({ db: draft });
+  saveDemo(draft);
+}
+
+function myGroups(): string[] {
+  const u = state.user;
+  return u?.kind === "instructor" ? instructorGroups(state.db, u.instructorId).map((g) => g.id) : [];
+}
+
+/** An instructor starts (or goes back to) the QR check-in for a group's class today. */
+export async function openQrAttendance(groupId: string, lateAfter: number): Promise<QrState | string> {
+  const u = state.user;
+  if (u?.kind !== "instructor") return "Only instructors take QR attendance.";
+  if (!myGroups().includes(groupId)) return "You don't teach this group.";
+  const date = today();
+  try {
+    if (state.mode === "cloud") return await cloud.qrOpen(groupId, date, lateAfter);
+    const list = demoQrs();
+    const open = list.find((q) => q.groupId === groupId && q.date === date && qrLive(q));
+    if (open) return demoQrState(open);
+    let session = state.db.sessions.find((s) => s.groupId === groupId && s.date === date);
+    if (!session) {
+      session = { id: newId("ses"), groupId, date, marks: {} };
+      const draft = structuredClone(state.db);
+      draft.sessions.push(session);
+      set({ db: draft });
+      saveDemo(draft);
+    }
+    const q: DemoQr = { id: newId("qr"), groupId, date, sessionId: session.id, secret: newId("sec") + Math.random().toString(36).slice(2),
+      instructorId: u.instructorId, lateAfter, openedAt: Date.now() };
+    saveDemoQrs([...list, q]);
+    return demoQrState(q);
+  } catch (e) {
+    return state.mode === "cloud" ? cloud.describeError(e) : OOPS;
+  }
+}
+
+/** The current code and who has checked in. */
+export async function qrAttendanceState(id: string): Promise<QrState | string> {
+  try {
+    if (state.mode === "cloud") return await cloud.qrState(id);
+    const q = demoQrs().find((x) => x.id === id);
+    return q && myGroups().includes(q.groupId) ? demoQrState(q) : OOPS;
+  } catch (e) {
+    return state.mode === "cloud" ? cloud.describeError(e) : OOPS;
+  }
+}
+
+/** The instructor finishes: the QR stops working and, if asked, the rest are marked absent. */
+export async function closeQrAttendance(id: string, markAbsent: boolean): Promise<QrState | string> {
+  try {
+    let result: QrState;
+    if (state.mode === "cloud") {
+      result = await cloud.qrClose(id, markAbsent);
+    } else {
+      const list = demoQrs();
+      const q = list.find((x) => x.id === id);
+      if (!q || !myGroups().includes(q.groupId)) return OOPS;
+      q.closedAt ??= Date.now();
+      saveDemoQrs(list);
+      if (markAbsent) {
+        const ids = state.db.enrollments.filter((e) => e.groupId === q.groupId && e.status === "active").map((e) => e.studentId);
+        demoSetMarks(q.sessionId, (s) => { for (const sid of ids) s.marks[sid] ??= "absent"; });
+      }
+      result = demoQrState(q);
+    }
+    if (state.mode === "cloud") await reload();
+    return result;
+  } catch (e) {
+    return state.mode === "cloud" ? cloud.describeError(e) : OOPS;
+  }
+}
+
+/** A student checks in with the code from the QR (or typed in). */
+export async function checkInWithCode(raw: string): Promise<CheckInResult | string> {
+  const u = state.user;
+  if (u?.kind !== "student") return "Sign in with your student account to check in.";
+  const code = raw.replace(/\D/g, "");
+  try {
+    if (state.mode === "cloud") {
+      const r = await cloud.qrCheckIn(code);
+      if (r.ok) await reload();
+      return r;
+    }
+    const t = Date.now();
+    demoAttempts = demoAttempts.filter((a) => t - a < 10 * 60_000);
+    if (demoAttempts.length >= 8) return { ok: false, reason: "slow_down" };
+    const mine = new Set(state.db.enrollments.filter((e) => e.studentId === u.studentId && e.status === "active").map((e) => e.groupId));
+    const open = demoQrs().filter((q) => qrLive(q, t) && mine.has(q.groupId));
+    if (!open.length) return { ok: false, reason: "not_open" };
+    const w = qrWindow(t);
+    const q = code.length === 6 ? open.find((x) => code === qrCode(x.secret, w) || code === qrCode(x.secret, w - 1)) : undefined;
+    if (!q) {
+      demoAttempts.push(t);
+      return { ok: false, reason: "wrong" };
+    }
+    const cur = state.db.sessions.find((s) => s.id === q.sessionId)?.marks[u.studentId];
+    if (cur === "present" || cur === "late") return { ok: true, already: true, mark: cur, groupId: q.groupId, date: q.date };
+    const mark: AttendanceMark = q.lateAfter > 0 && t > q.openedAt + q.lateAfter * 60_000 ? "late" : "present";
+    demoSetMarks(q.sessionId, (s) => { s.marks[u.studentId] = mark; });
+    return { ok: true, already: false, mark, groupId: q.groupId, date: q.date };
+  } catch (e) {
+    return state.mode === "cloud" ? cloud.describeError(e) : OOPS;
+  }
+}

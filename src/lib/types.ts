@@ -141,6 +141,28 @@ export interface Session {
   marks: Record<string, AttendanceMark>; // studentId -> mark
 }
 
+/** An instructor's QR check-in for one group's class, as their screen shows it. */
+export interface QrState {
+  id: string;
+  groupId: string;
+  date: string;
+  sessionId: string;
+  /** Minutes after opening when check-ins count as late; 0 = never late. */
+  lateAfter: number;
+  openedAt: string;
+  closed: boolean;
+  /** The 6-digit code to show now (null once closed). */
+  code: string | null;
+  /** When the code changes, and the server's clock, both in ms. */
+  changesAt: number;
+  now: number;
+  marks: Record<string, AttendanceMark>;
+}
+
+export type CheckInResult =
+  | { ok: true; already: boolean; mark: "present" | "late"; groupId: string; date: string }
+  | { ok: false; reason: "wrong" | "slow_down" | "not_open" };
+
 /**
  * A student's report that they paid by InstaPay. Staff check the transfer
  * arrived, then approve it (which records a real payment) or reject it.

@@ -1430,3 +1430,202 @@ create policy "course files add" on storage.objects for insert to authenticated
 drop policy if exists "course files remove" on storage.objects;
 create policy "course files remove" on storage.objects for delete to authenticated
   using (bucket_id = 'course-files' and public.cc_file_access(name, 'delete'));
+-- ---------------------------------------------------------------- QR attendance
+-- An instructor opens a QR check-in for one of their groups. The QR shows a
+-- 6-digit code that changes every 20 seconds; a student enrolled in the group
+-- scans it (or types the code) and is marked present, or late once the
+-- instructor's "late after" time has passed. Finishing marks everyone else
+-- absent. Marks go into the group's normal attendance session for the day.
+
+create table if not exists public.qr_sessions (
+  id text primary key,
+  center_id uuid not null references public.centers (id) on delete cascade,
+  group_id text not null,
+  date date not null,
+  session_id text not null,
+  secret text not null,
+  instructor_id text not null,
+  late_after int not null default 15 check (late_after between 0 and 240),
+  opened_at timestamptz not null default now(),
+  closed_at timestamptz
+);
+create index if not exists qr_sessions_open on public.qr_sessions (center_id, group_id) where closed_at is null;
+
+-- Wrong codes, so guessing can be slowed down.
+create table if not exists public.qr_attempts (
+  user_id uuid not null,
+  at timestamptz not null default now()
+);
+create index if not exists qr_attempts_user on public.qr_attempts (user_id, at);
+
+alter table public.qr_sessions enable row level security;
+alter table public.qr_attempts enable row level security;
+revoke all on public.qr_sessions, public.qr_attempts from public, anon, authenticated;
+
+-- How long a QR check-in stays open if the instructor never finishes it.
+create or replace function public.cc_qr_open_until(q public.qr_sessions) returns timestamptz
+language sql immutable set search_path = '' as $$ select q.opened_at + interval '3 hours' $$;
+
+-- The 20-second window a moment falls in.
+create or replace function public.cc_qr_window(t timestamptz) returns bigint
+language sql immutable set search_path = '' as $$ select floor(extract(epoch from t) / 20)::bigint $$;
+
+-- The 6-digit code for a QR check-in in a window.
+create or replace function public.cc_qr_code(secret text, w bigint) returns text
+language sql immutable set search_path = '' as $$
+  select lpad(((('x' || lpad(substr(md5(secret || ':' || w), 1, 12), 16, '0'))::bit(64)::bigint) % 1000000)::text, 6, '0')
+$$;
+
+-- What the instructor's QR screen shows: the current code, when it changes,
+-- and who has checked in so far.
+create or replace function public.cc_qr_json(q public.qr_sessions) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'id', q.id, 'groupId', q.group_id, 'date', q.date, 'sessionId', q.session_id, 'lateAfter', q.late_after,
+    'openedAt', to_char(q.opened_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+    'closed', q.closed_at is not null or now() > public.cc_qr_open_until(q),
+    'code', case when q.closed_at is null and now() <= public.cc_qr_open_until(q)
+                 then public.cc_qr_code(q.secret, public.cc_qr_window(now())) end,
+    'changesAt', (public.cc_qr_window(now()) + 1) * 20000,
+    'now', floor(extract(epoch from now()) * 1000)::bigint,
+    'marks', coalesce((select r.data -> 'marks' from public.records r
+                       where r.center_id = q.center_id and r.collection = 'sessions' and r.id = q.session_id), '{}'::jsonb))
+$$;
+
+-- An instructor starts (or goes back to) the QR check-in for a group's class.
+-- p_date is the class's date on the instructor's device: today, give or take
+-- a day for time zones.
+create or replace function public.cc_qr_open(p_group text, p_date date, p_late_after int) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  m public.memberships := public.cc_me_instructor();
+  q public.qr_sessions;
+  sid text;
+begin
+  if m.user_id is null then raise exception 'CC_FORBIDDEN: only instructors take QR attendance'; end if;
+  if not (p_group = any (public.cc_teacher_groups(m.center_id, m.record_id))) then
+    raise exception 'CC_FORBIDDEN: you don''t teach this group';
+  end if;
+  if p_date is null or abs(p_date - current_date) > 1 then raise exception 'CC_INVALID: date'; end if;
+  if p_late_after is null or p_late_after not between 0 and 240 then raise exception 'CC_INVALID: late after'; end if;
+  delete from public.qr_sessions where opened_at < now() - interval '2 days';
+  delete from public.qr_attempts where at < now() - interval '1 day';
+
+  select * into q from public.qr_sessions where center_id = m.center_id and group_id = p_group and date = p_date
+    and closed_at is null and now() <= public.cc_qr_open_until(qr_sessions) order by opened_at desc limit 1;
+  if found then return public.cc_qr_json(q); end if;
+
+  -- Reuse the group's attendance for that day if staff already started it.
+  select r.id into sid from public.records r where r.center_id = m.center_id and r.collection = 'sessions'
+    and r.group_id = p_group and r.data ->> 'date' = p_date::text limit 1;
+  if sid is null then
+    sid := 'ses_' || substr(md5(gen_random_uuid()::text), 1, 12);
+    insert into public.records (center_id, collection, id, data) values (m.center_id, 'sessions', sid,
+      jsonb_build_object('id', sid, 'groupId', p_group, 'date', p_date::text, 'marks', '{}'::jsonb));
+  end if;
+  insert into public.qr_sessions (id, center_id, group_id, date, session_id, secret, instructor_id, late_after)
+    values ('qr_' || substr(md5(gen_random_uuid()::text), 1, 16), m.center_id, p_group, p_date, sid,
+            md5(gen_random_uuid()::text || clock_timestamp()::text), m.record_id, p_late_after)
+    returning * into q;
+  return public.cc_qr_json(q);
+end $$;
+
+-- The instructor's screen refreshes the code and the list with this.
+create or replace function public.cc_qr_state(p_id text) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  m public.memberships := public.cc_me_instructor();
+  q public.qr_sessions;
+begin
+  select * into q from public.qr_sessions where id = p_id and center_id = m.center_id;
+  if m.user_id is null or not found or not (q.group_id = any (public.cc_teacher_groups(m.center_id, m.record_id))) then
+    raise exception 'CC_FORBIDDEN: not your QR check-in';
+  end if;
+  return public.cc_qr_json(q);
+end $$;
+
+-- The instructor finishes: the QR stops working and, if asked, every enrolled
+-- student who didn't check in is marked absent.
+create or replace function public.cc_qr_close(p_id text, p_mark_absent boolean) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  m public.memberships := public.cc_me_instructor();
+  q public.qr_sessions;
+  absent jsonb;
+begin
+  select * into q from public.qr_sessions where id = p_id and center_id = m.center_id for update;
+  if m.user_id is null or not found or not (q.group_id = any (public.cc_teacher_groups(m.center_id, m.record_id))) then
+    raise exception 'CC_FORBIDDEN: not your QR check-in';
+  end if;
+  update public.qr_sessions set closed_at = coalesce(closed_at, now()) where id = p_id returning * into q;
+  if p_mark_absent then
+    select coalesce(jsonb_object_agg(e.student_id, 'absent'), '{}'::jsonb) into absent from public.records e
+      where e.center_id = q.center_id and e.collection = 'enrollments' and e.group_id = q.group_id
+        and e.data ->> 'status' = 'active';
+    update public.records set data = jsonb_set(data, '{marks}', absent || (data -> 'marks'))
+      where center_id = q.center_id and collection = 'sessions' and id = q.session_id;
+  end if;
+  return public.cc_qr_json(q);
+end $$;
+
+-- A student checks in with the code from the QR. Answers {ok, mark, already,
+-- groupId, date} or {ok: false, reason: wrong | slow_down | not_open}.
+create or replace function public.cc_qr_checkin(p_code text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  m public.memberships;
+  q public.qr_sessions;
+  code text := regexp_replace(coalesce(p_code, ''), '\D', '', 'g');
+  w bigint := public.cc_qr_window(now());
+  cur text;
+  mark text;
+  any_open boolean;
+begin
+  select * into m from public.memberships where user_id = auth.uid() and kind = 'student';
+  if not found then raise exception 'CC_FORBIDDEN: only students check in'; end if;
+  if (select count(*) from public.qr_attempts where user_id = auth.uid() and at > now() - interval '10 minutes') >= 8 then
+    return jsonb_build_object('ok', false, 'reason', 'slow_down');
+  end if;
+
+  -- Open check-ins for groups the student is enrolled in.
+  select exists (select 1 from public.qr_sessions s where s.center_id = m.center_id and s.closed_at is null
+      and now() <= public.cc_qr_open_until(s)
+      and exists (select 1 from public.records e where e.center_id = s.center_id and e.collection = 'enrollments'
+                  and e.group_id = s.group_id and e.student_id = m.record_id and e.data ->> 'status' = 'active'))
+    into any_open;
+  if not any_open then return jsonb_build_object('ok', false, 'reason', 'not_open'); end if;
+
+  select s.* into q from public.qr_sessions s where s.center_id = m.center_id and s.closed_at is null
+    and now() <= public.cc_qr_open_until(s)
+    and exists (select 1 from public.records e where e.center_id = s.center_id and e.collection = 'enrollments'
+                and e.group_id = s.group_id and e.student_id = m.record_id and e.data ->> 'status' = 'active')
+    and length(code) = 6 and code in (public.cc_qr_code(s.secret, w), public.cc_qr_code(s.secret, w - 1))
+    limit 1;
+  if not found then
+    insert into public.qr_attempts (user_id) values (auth.uid());
+    return jsonb_build_object('ok', false, 'reason', 'wrong');
+  end if;
+
+  select r.data -> 'marks' ->> m.record_id into cur from public.records r
+    where r.center_id = q.center_id and r.collection = 'sessions' and r.id = q.session_id for update;
+  if cur in ('present', 'late') then
+    return jsonb_build_object('ok', true, 'already', true, 'mark', cur, 'groupId', q.group_id, 'date', q.date);
+  end if;
+  mark := case when now() > q.opened_at + make_interval(mins => q.late_after) and q.late_after > 0 then 'late' else 'present' end;
+  update public.records set data = jsonb_set(data, array['marks', m.record_id], to_jsonb(mark))
+    where center_id = q.center_id and collection = 'sessions' and id = q.session_id;
+  return jsonb_build_object('ok', true, 'already', false, 'mark', mark, 'groupId', q.group_id, 'date', q.date);
+end $$;
+
+revoke all on function public.cc_qr_open_until(public.qr_sessions) from public, anon, authenticated;
+revoke all on function public.cc_qr_window(timestamptz) from public, anon, authenticated;
+revoke all on function public.cc_qr_code(text, bigint) from public, anon, authenticated;
+revoke all on function public.cc_qr_json(public.qr_sessions) from public, anon, authenticated;
+revoke all on function public.cc_qr_open(text, date, int) from public, anon;
+revoke all on function public.cc_qr_state(text) from public, anon;
+revoke all on function public.cc_qr_close(text, boolean) from public, anon;
+revoke all on function public.cc_qr_checkin(text) from public, anon;
+grant execute on function public.cc_qr_open(text, date, int) to authenticated;
+grant execute on function public.cc_qr_state(text) to authenticated;
+grant execute on function public.cc_qr_close(text, boolean) to authenticated;
+grant execute on function public.cc_qr_checkin(text) to authenticated;
