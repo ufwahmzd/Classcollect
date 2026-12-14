@@ -4,7 +4,7 @@
 // without them the app runs as a demo only.
 
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
-import type { Center, Db, FileRef, Material, User } from "./types";
+import type { Billing, Center, Db, FileRef, InstaPaySettings, Material, PlanId, Platform, User } from "./types";
 import { emptyDb } from "./seed";
 
 const URL_ = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? "";
@@ -107,7 +107,13 @@ const AUTH_ERRORS: [RegExp, string][] = [
   [/CC_INVALID: files|mime type|payload too large|exceeded the maximum/i, "A file couldn't be saved. Check its type and size (up to 50 MB) and try again."],
   [/you can only (edit|delete) your own posts/i, "You can only change your own posts."],
   [/don't teach this group|whole course/i, "You can only post for the courses and groups you teach."],
-  [/only an owner can change the plan/i, "Only an owner can change the plan."],
+  [/CC_LIMIT|active student limit/i, "You've reached your plan's limit of active students. Upgrade your plan in Settings → Subscription to add more."],
+  [/subscription payment is already waiting/i, "A subscription payment is already waiting for ClassCollect to confirm it."],
+  [/subscription payments are not available/i, "Paying for a plan online isn't available yet. Please contact ClassCollect."],
+  [/too many active students for this plan/i, "You have more active students than this plan allows."],
+  [/subscription_requests_ref_idx/i, "This transaction reference was already submitted."],
+  [/only an owner can pay/i, "Only an owner can pay for the subscription."],
+  [/ClassCollect admins only/i, "Only ClassCollect admins can do this."],
   [/at least one owner/i, "A center needs at least one owner."],
   [/CC_FORBIDDEN|row-level security|permission denied/i, "Your role doesn't allow this change. Your screen has been refreshed."],
   [/CC_INVALID/i, "The server refused this change because some details aren't valid. Your screen has been refreshed."],
@@ -274,6 +280,53 @@ export async function submitPayment(r: { enrollmentId: string; amount: number; r
   const { error } = await client().rpc("cc_submit_payment", {
     p_enrollment: r.enrollmentId, p_amount: r.amount, p_reference: r.reference, p_sender: r.senderName, p_paid_at: r.paidAt,
   });
+  return error ? describeError(error) : null;
+}
+
+// ---------------------------------------------------------------- subscriptions
+
+/** Whether the signed-in account runs ClassCollect (see platform_admins). */
+export async function isAdmin(): Promise<boolean> {
+  const { data, error } = await client().rpc("cc_is_admin");
+  if (error) throw error;
+  return data === true;
+}
+
+/** For owners and admins: where to pay ClassCollect, and the payments so far. */
+export async function billing(): Promise<Billing | null> {
+  const { data, error } = await client().rpc("cc_billing");
+  if (error) throw error;
+  if (!data) return null;
+  const b = data as { instapay: InstaPaySettings | null; requests: Billing["requests"] };
+  return { instapay: b.instapay ?? undefined, requests: b.requests };
+}
+
+/** An owner reports an InstaPay transfer for a plan (checked by cc_request_subscription). */
+export async function requestSubscription(r: { plan: PlanId; months: number; reference: string; senderName: string; paidAt: string }): Promise<string | null> {
+  const { error } = await client().rpc("cc_request_subscription", {
+    p_plan: r.plan, p_months: r.months, p_reference: r.reference, p_sender: r.senderName, p_paid_at: r.paidAt,
+  });
+  return error ? describeError(error) : null;
+}
+
+export async function platform(): Promise<Platform> {
+  const { data, error } = await client().rpc("cc_platform");
+  if (error) throw error;
+  return data as Platform;
+}
+
+export async function savePlatform(instapay: InstaPaySettings): Promise<string | null> {
+  const { error } = await client().rpc("cc_platform_save", { p_instapay: instapay });
+  return error ? describeError(error) : null;
+}
+
+export async function reviewSubscription(id: string, approve: boolean, note: string): Promise<string | null> {
+  const { error } = await client().rpc("cc_review_subscription", { p_id: id, p_approve: approve, p_note: note });
+  return error ? describeError(error) : null;
+}
+
+export async function setPlan(centerId: string, plan: PlanId, paidUntil: string | null): Promise<string | null> {
+  const { error } = await client().rpc("cc_set_plan", { p_center: centerId, p_plan: plan, p_paid_until: paidUntil });
   return error ? describeError(error) : null;
 }
 

@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { CheckCircle2, Printer, Plus, Trash2 } from "lucide-react";
-import { mutate, useDb } from "../lib/store";
+import { getDb, mutate, useDb } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import { addMonths, today } from "../lib/dates";
-import { enrollmentInfo, groupEnrollments, newId, round2 } from "../lib/logic";
+import { activeStudents, enrollmentInfo, groupEnrollments, newId, round2, studentLimit } from "../lib/logic";
 import type { ClassSlot, Course, Group, PaymentMethod, Student } from "../lib/types";
 import { Field, Modal } from "./ui";
 
@@ -29,6 +29,9 @@ export function StudentDialog({ open, onClose, student }: { open: boolean; onClo
     if (!/^[0-9+\s-]{7,}$/.test(form.phone.trim())) return setErr(t("Enter a valid phone number."));
     if (form.email && !/^\S+@\S+\.\S+$/.test(form.email)) return setErr(t("Enter a valid email address."));
     const data = { ...form, name: form.name.trim(), phone: form.phone.trim(), email: form.email.trim(), status: form.status as Student["status"] };
+    if (data.status === "active" && student?.status !== "active" && activeStudents(getDb()) >= studentLimit(getDb())) {
+      return setErr(t("Your plan allows {max} active students and you've reached that. Upgrade in Settings → Subscription, or save this student as inactive.", { max: studentLimit(getDb()) }));
+    }
     if (student) {
       mutate((db) => Object.assign(db.students.find((s) => s.id === student.id)!, data));
       onClose();
@@ -179,6 +182,9 @@ export function EnrollDialog({ open, onClose, studentId }: { open: boolean; onCl
     if (!sel) return setErr(t("Choose a group."));
     if (db.enrollments.some((e) => e.studentId === studentId && e.groupId === sel.g.id && e.status !== "withdrawn")) return setErr(t("Already enrolled in this group."));
     if (sel.n >= sel.g.capacity) return setErr(t("This group is full."));
+    if (db.students.find((x) => x.id === studentId)?.status !== "active" && activeStudents(db) >= studentLimit(db)) {
+      return setErr(t("Enrolling makes this student active, but your plan allows {max} active students and you've reached that. Upgrade in Settings → Subscription.", { max: studentLimit(db) }));
+    }
     const p = Number(price);
     if (!(p >= 0)) return setErr(t("Enter a valid price."));
     const n = Math.max(1, Math.min(12, Number(parts) || 1));

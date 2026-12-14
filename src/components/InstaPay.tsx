@@ -20,7 +20,7 @@ export function RequestBadge({ r }: { r: PaymentRequest }) {
   return <Badge tone="amber">{t("Waiting for confirmation")}</Badge>;
 }
 
-function CopyRow({ label, value }: { label: string; value: string }) {
+export function CopyRow({ label, value }: { label: string; value: string }) {
   const { t } = useI18n();
   const [done, setDone] = useState(false);
   return (

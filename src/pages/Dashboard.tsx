@@ -4,7 +4,8 @@ import { Users, BookOpen, Wallet, AlertCircle, Plus, ArrowDownRight, ArrowUpRigh
 import { useDb } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import { addDays, addMonths, fromISO, monthKey, today } from "../lib/dates";
-import { allInstallments, enrollmentInfo, PLANS, round2 } from "../lib/logic";
+import { allInstallments, effectivePlan, enrollmentInfo, PLANS, round2 } from "../lib/logic";
+import { PLAN_NAME } from "../components/Subscription";
 import { PageHeader, StatCard, Badge } from "../components/ui";
 import { BarChart } from "../components/bits";
 import { PaymentDialog, StudentDialog, METHOD_LABEL } from "../components/dialogs";
@@ -73,7 +74,8 @@ export default function Dashboard() {
     [db],
   );
 
-  const limit = PLANS[db.center.plan].maxStudents;
+  const plan = effectivePlan(db.center);
+  const limit = PLANS[plan].maxStudents;
 
   return (
     <>
@@ -88,7 +90,7 @@ export default function Dashboard() {
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label={t("Active students")} value={num(stats.active)} icon={<Users size={20} />} tone="indigo"
-          hint={t("{n} of {max} active students on the {plan} plan", { n: num(stats.active), max: num(limit), plan: t(db.center.plan.charAt(0).toUpperCase() + db.center.plan.slice(1)) })} />
+          hint={t("{n} of {max} active students on the {plan} plan", { n: num(stats.active), max: num(limit), plan: t(PLAN_NAME[plan]) })} />
         <StatCard label={t("Active courses")} value={num(stats.activeCourses)} icon={<BookOpen size={20} />} tone="sky" hint={t("{n} groups running", { n: num(stats.groups) })} />
         <StatCard label={t("Collected this month")} value={money(stats.collected)} icon={<Wallet size={20} />} tone="green"
           hintClass={stats.change !== null && stats.change < 0 ? "text-red-600" : "text-emerald-600"}

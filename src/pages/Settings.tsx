@@ -3,10 +3,11 @@ import { useSearchParams } from "react-router-dom";
 import { Check, Plus, Trash2, RotateCcw, Copy } from "lucide-react";
 import { mutate, resetDemo, useAppState, useDb } from "../lib/store";
 import { useI18n } from "../lib/i18n";
-import { newId, PLANS } from "../lib/logic";
+import { newId } from "../lib/logic";
 import { roleOf } from "../lib/roles";
-import type { Lang, PlanId, Role } from "../lib/types";
+import type { Lang, Role } from "../lib/types";
 import { PageHeader, Tabs, Field, Badge, Modal, confirmDialog } from "../components/ui";
+import { SubscriptionTab } from "../components/Subscription";
 
 type Tab = "center" | "staff" | "subscription";
 const ROLES: Role[] = ["owner", "admin", "accountant", "receptionist"];
@@ -31,7 +32,7 @@ export default function SettingsPage() {
         <div className="p-5">
           {tab === "center" && <CenterSettings />}
           {tab === "staff" && <StaffSettings />}
-          {tab === "subscription" && <Subscription />}
+          {tab === "subscription" && <SubscriptionTab />}
         </div>
       </div>
     </>
@@ -242,52 +243,5 @@ function InviteStaff({ onClose }: { onClose: () => void }) {
           : "In this demo no email is sent; the person is added as invited.")}</p>
       </div>
     </Modal>
-  );
-}
-
-function Subscription() {
-  const db = useDb();
-  const { user } = useAppState();
-  const isOwner = roleOf(db, user) === "owner";
-  const { t, money, num } = useI18n();
-  const active = db.students.filter((s) => s.status === "active").length;
-  const plans: { id: PlanId; name: string; features: string[] }[] = [
-    { id: "free", name: "Free", features: ["Up to 25 active students", "1 staff account", "Payments and receipts"] },
-    { id: "starter", name: "Starter", features: ["Up to 150 active students", "5 staff accounts", "Installments and reports", "Student portal"] },
-    { id: "growth", name: "Growth", features: ["Up to 1,000 active students", "Unlimited staff", "Everything in Starter", "Priority support"] },
-  ];
-  return (
-    <>
-      <div className="mb-6 rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <span>{t("Active students")}: <b>{num(active)}</b> / {num(PLANS[db.center.plan].maxStudents)}</span>
-          <span className="text-slate-500">{t("Current plan")}: <b className="text-slate-900 dark:text-white">{t(plans.find((p) => p.id === db.center.plan)!.name)}</b></span>
-        </div>
-        <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
-          <div className="h-full rounded-full bg-brand-600" style={{ width: `${Math.min(100, (active / PLANS[db.center.plan].maxStudents) * 100)}%` }} />
-        </div>
-      </div>
-      <div className="grid gap-4 md:grid-cols-3">
-        {plans.map((p) => {
-          const current = db.center.plan === p.id;
-          const tooSmall = active > PLANS[p.id].maxStudents;
-          return (
-            <div key={p.id} className={`rounded-xl border p-5 ${current ? "border-brand-600 ring-2 ring-brand-600/20" : "border-slate-200 dark:border-slate-800"}`}>
-              <div className="flex items-center justify-between"><h3 className="text-lg font-semibold">{t(p.name)}</h3>{current && <Badge tone="indigo">{t("Current")}</Badge>}</div>
-              <div className="mt-2"><span className="text-3xl font-bold">{money(PLANS[p.id].price)}</span> <span className="text-slate-500">/ {t("month")}</span></div>
-              <ul className="mt-4 space-y-2 text-sm">
-                {p.features.map((f) => <li key={f} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-emerald-600" />{t(f)}</li>)}
-              </ul>
-              <button className={`${current ? "btn-secondary" : "btn-primary"} mt-5 w-full`} disabled={current || tooSmall || !isOwner}
-                title={tooSmall ? t("You have more active students than this plan allows.") : undefined}
-                onClick={() => mutate((d) => { d.center.plan = p.id; })}>
-                {current ? t("Current plan") : t("Switch to {plan}", { plan: t(p.name) })}
-              </button>
-            </div>
-          );
-        })}
-      </div>
-      <p className="mt-4 text-xs text-slate-500">{t("Demo only: switching plans here doesn't charge anything.")}</p>
-    </>
   );
 }

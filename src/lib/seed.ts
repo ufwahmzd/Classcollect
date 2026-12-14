@@ -235,6 +235,7 @@ export function seedDb(): Db {
       address: "12 Fictional St., Nasr City, Cairo",
       phone: "+20 2 0000 0000",
       plan: "starter",
+      paidUntil: addDays(T, 12),
       defaultLang: "en",
       receiptFooter: "Thank you for learning with us! Fees are non-refundable after the 2nd session.",
       nextReceiptNo: payments.length + 1,
