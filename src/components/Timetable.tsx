@@ -56,7 +56,7 @@ export function Timetable({ items }: { items: TimetableItem[] }) {
           <tr>
             <th className="sticky start-0 z-10 w-24 bg-slate-200 dark:bg-slate-800" />
             {periods.map((p, k) => (
-              <th key={k} className="min-w-[9.5rem] border-e border-white/40 bg-sky-700 px-2 py-1.5 text-center font-semibold text-white">
+              <th key={k} className="min-w-[9.5rem] border-e border-white/40 bg-brand-800 px-2 py-1.5 text-center font-semibold text-white">
                 <div className="text-sm">{k + 1}</div>
                 <div className="font-normal opacity-80">{hh(p.from)}</div>
               </th>
@@ -103,7 +103,7 @@ export function Timetable({ items }: { items: TimetableItem[] }) {
               return (
                 <tr key={`${d}-${li}`} className="h-14" data-testid={li === 0 ? "timetable-day" : undefined}>
                   {li === 0 && (
-                    <th rowSpan={lanes.length} className={`sticky start-0 z-10 border-b border-white/40 px-2 text-center text-sm font-semibold text-white ${isToday ? "bg-sky-900" : "bg-sky-700"}`}>
+                    <th rowSpan={lanes.length} className={`sticky start-0 z-10 border-b border-white/40 px-2 text-center text-sm font-semibold text-white ${isToday ? "bg-brand-900" : "bg-brand-800"}`}>
                       {weekday(d, "long")}
                       {isToday && <div className="text-xs font-normal opacity-80">{t("Today")}</div>}
                     </th>

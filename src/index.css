@@ -5,28 +5,35 @@
 
 @theme {
   --font-sans: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", Tahoma, sans-serif;
-  /* Greys tinted to the brand's hue, so every shade belongs to one family. */
-  --color-slate-50: oklch(98.4% 0.003 277);
-  --color-slate-100: oklch(96.8% 0.007 277);
-  --color-slate-200: oklch(92.9% 0.013 277);
-  --color-slate-300: oklch(86.9% 0.022 277);
-  --color-slate-400: oklch(70.4% 0.04 277);
-  --color-slate-500: oklch(55.4% 0.046 277);
-  --color-slate-600: oklch(44.6% 0.043 277);
-  --color-slate-700: oklch(37.2% 0.044 277);
-  --color-slate-800: oklch(27.9% 0.041 277);
-  --color-slate-900: oklch(20.8% 0.042 277);
-  --color-slate-950: oklch(12.9% 0.042 277);
-  --color-brand-50: #eef2ff;
-  --color-brand-100: #e0e7ff;
-  --color-brand-400: #818cf8;
-  --color-brand-500: #6366f1;
-  --color-brand-600: #4f46e5;
-  --color-brand-700: #4338ca;
-  --color-ink: #0f172a;
+  /* Midnight navy & cloud white.
+     Greys share the navy hue; the darkest ones are the midnight navy itself. */
+  --color-slate-50: oklch(97.6% 0.006 255);   /* cloud white: page background */
+  --color-slate-100: oklch(95.6% 0.01 255);
+  --color-slate-200: oklch(91.6% 0.016 255);
+  --color-slate-300: oklch(85.8% 0.024 255);
+  --color-slate-400: oklch(69.5% 0.038 255);
+  --color-slate-500: oklch(54.5% 0.045 256);
+  --color-slate-600: oklch(44% 0.048 257);
+  --color-slate-700: oklch(36.5% 0.052 258);
+  --color-slate-800: oklch(28% 0.055 259);
+  --color-slate-900: oklch(22% 0.058 260);    /* midnight navy: side menu */
+  --color-slate-950: oklch(16% 0.045 260);
+  --color-brand-50: #eef3fa;
+  --color-brand-100: #dce6f4;
+  --color-brand-200: #b9cbe6;
+  --color-brand-300: #93aed6;
+  --color-brand-400: #6f8fc2;
+  --color-brand-500: #3a62a0;
+  --color-brand-600: #1d3f73;
+  --color-brand-700: #142f59;
+  --color-brand-800: #0f2445;
+  --color-brand-900: #0b1a33;
+  --color-cloud: #f3f6fa;
+  --color-ink: #0b1a33;
 }
 
 @layer base {
+  .dark { --color-brand-500: #6f8fc2; --color-brand-600: #4a73b5; --color-brand-700: #3a62a0; }
   html { -webkit-text-size-adjust: 100%; }
   /* Slashed zeros everywhere, so 0 and O never get confused (receipts, codes, amounts). */
   *, ::before, ::after { --tw-slashed-zero: slashed-zero; }
@@ -52,7 +59,7 @@
   .card { @apply rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900; }
 
   /* Shadows on coloured buttons take the button's own hue instead of grey. */
-  .btn-primary { @apply btn bg-brand-600 text-white shadow-sm shadow-brand-700/30 hover:bg-brand-700; }
+  .btn-primary { @apply btn bg-brand-600 text-white shadow-sm shadow-brand-800/30 hover:bg-brand-700; }
   .btn-secondary {
     @apply btn border border-slate-300 bg-white text-slate-800 hover:bg-slate-50
       dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800;
@@ -97,7 +104,7 @@
 @keyframes nav-bar { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 .nav-active::before {
   content: ""; position: absolute; inset-inline-start: 0; top: 8px; bottom: 8px; width: 3px;
-  border-radius: 999px; background: var(--color-brand-500); animation: nav-bar .25s ease-out both;
+  border-radius: 999px; background: var(--color-brand-200); animation: nav-bar .25s ease-out both;
 }
 
 /* Phone menu slides in from the side (mirrored for Arabic). */
