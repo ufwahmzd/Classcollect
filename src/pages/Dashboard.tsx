@@ -6,7 +6,8 @@ import { useI18n } from "../lib/i18n";
 import { addDays, addMonths, fromISO, monthKey, today } from "../lib/dates";
 import { allInstallments, answersToGrade, attendanceRateSince, effectivePlan, enrollmentInfo, PLANS, round2, upcomingClasses } from "../lib/logic";
 import { PLAN_NAME } from "../components/Subscription";
-import { PageHeader, StatCard, Badge } from "../components/ui";
+import { Hero, HeroPanel, greeting, StatCard, Badge } from "../components/ui";
+import { useUser } from "../lib/store";
 import { BarChart } from "../components/bits";
 import { PaymentDialog, StudentDialog, METHOD_LABEL } from "../components/dialogs";
 import { KIND_ICON, KIND_TONE } from "../components/Materials";
@@ -17,6 +18,8 @@ export default function Dashboard() {
   const [addOpen, setAddOpen] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
   const T = today();
+  const user = useUser();
+  const me = user?.kind === "staff" ? db.staff.find((s) => s.id === user.staffId) : undefined;
 
   const stats = useMemo(() => {
     const active = db.students.filter((s) => s.status === "active").length;
@@ -66,18 +69,30 @@ export default function Dashboard() {
 
   return (
     <>
-      <PageHeader
-        title={t("Dashboard")}
+      <Hero
+        eyebrow={<>{t("Dashboard")} · {date(T, { weekday: "long", day: "numeric", month: "long" })}</>}
+        title={greeting(t, (me?.name ?? db.center.name).split(" ")[0])}
         subtitle={t("Overview of {name}", { name: db.center.name })}
         actions={<>
-          <button className="btn-secondary" onClick={() => setAddOpen(true)}><Plus size={16} />{t("Add student")}</button>
-          <button className="btn-secondary" onClick={() => setPayOpen(true)}><Wallet size={16} />{t("Record payment")}</button>
-          <Link to="/attendance" className="btn-primary"><CalendarCheck size={16} />{t("Take attendance")}</Link>
+          <Link to="/attendance" className="btn-cloud"><CalendarCheck size={16} />{t("Take attendance")}</Link>
+          <button className="btn-glass" onClick={() => setAddOpen(true)}><Plus size={16} />{t("Add student")}</button>
+          <button className="btn-glass" onClick={() => setPayOpen(true)}><Wallet size={16} />{t("Record payment")}</button>
         </>}
+        aside={<HeroPanel label={t("Next class")}>
+          {upcoming[0] ? <>
+            <div className="truncate text-lg font-semibold" dir="auto">{upcoming[0].course}</div>
+            <div className="truncate text-sm text-slate-300" dir="auto">{upcoming[0].group}{upcoming[0].instructor && <> · {upcoming[0].instructor}</>}</div>
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+              <span className="rounded-full bg-cloud px-2.5 py-0.5 font-semibold text-brand-900">{upcoming[0].date === T ? t("Today") : date(upcoming[0].date, { weekday: "short", day: "numeric", month: "short" })}</span>
+              <span className="text-slate-200">{time(upcoming[0].start)} – {time(upcoming[0].end)}</span>
+              {upcoming[0].room && <span className="text-slate-400">· {upcoming[0].room}</span>}
+            </div>
+          </> : <div className="text-sm text-slate-300">{t("No classes in the next 7 days.")}</div>}
+        </HeroPanel>}
       />
 
       {/* Teaching first */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" data-testid="teaching-stats">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4" data-testid="teaching-stats">
         <StatCard label={t("Classes today")} value={num(classesToday)} icon={<CalendarDays size={20} />} tone="indigo"
           hint={t("{n} groups running in {c} courses", { n: num(stats.groups), c: num(stats.activeCourses) })} />
         <StatCard label={t("Active students")} value={num(stats.active)} icon={<Users size={20} />} tone="sky"

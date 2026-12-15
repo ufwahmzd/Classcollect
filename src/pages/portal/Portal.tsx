@@ -5,7 +5,7 @@ import { signOut, useDb, useUser } from "../../lib/store";
 import { useI18n } from "../../lib/i18n";
 import { assignmentsToDo, attendanceFor, installmentsForEnrollment, materialAccess, materialsForGroup, studentEnrollments, studentTotals, upcomingClasses } from "../../lib/logic";
 import { addDays, fromISO, today } from "../../lib/dates";
-import { StatCard, Tabs, Badge, Empty } from "../../components/ui";
+import { StatCard, Tabs, Badge, Empty, Hero, HeroPanel, greeting } from "../../components/ui";
 import { CheckInButton, useCheckInFromLink } from "../../components/QrAttendance";
 import { ScheduleChips, InstallmentBadge, ActiveBadge } from "../../components/bits";
 import { LangButton, ThemeButton } from "../../components/Layout";
@@ -57,9 +57,9 @@ export default function Portal() {
 
   return (
     <div className="min-h-svh">
-      <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 py-3 sm:gap-3 sm:px-6">
-          <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-600 text-lg font-bold text-white">{db.center.name.charAt(0)}</div>
+      <header className="sticky top-0 z-20 px-3 pt-3 sm:px-4">
+        <div className="glass mx-auto flex h-14 max-w-6xl items-center gap-2 rounded-2xl px-2 sm:gap-3 sm:px-3">
+          <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-slate-900 text-lg font-bold text-white dark:bg-cloud dark:text-brand-900">{db.center.name.charAt(0)}</div>
           <div className="min-w-0">
             <div className="truncate font-semibold" dir="auto">{db.center.name}</div>
             <div className="text-xs text-slate-500">{t("Student portal")}</div>
@@ -74,16 +74,25 @@ export default function Portal() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-2xl font-bold [overflow-wrap:anywhere] sm:text-3xl">{t("Hello, {name}", { name: s.name.split(" ")[0] })}</h1>
-            <p className="mt-1 text-slate-500">{t("Your learning at {center}", { center: db.center.name })}</p>
-          </div>
-          {enrolls.length > 0 && <CheckInButton className="w-full sm:w-auto" />}
-        </div>
+        <Hero eyebrow={<>{t("Student portal")} · {date(T, { weekday: "long", day: "numeric", month: "long" })}</>}
+          title={greeting(t, s.name.split(" ")[0])}
+          subtitle={t("Your learning at {center}", { center: db.center.name })}
+          actions={<>
+            {enrolls.length > 0 && <CheckInButton variant="btn-cloud" />}
+            <button className="btn-glass" onClick={toMaterial}><BookOpen size={16} />{t("Course material")}</button>
+          </>}
+          aside={classes[0] && <HeroPanel label={t("Next class")}>
+            <div className="truncate text-lg font-semibold" dir="auto">{classes[0].course}</div>
+            <div className="truncate text-sm text-slate-300" dir="auto">{classes[0].group}{classes[0].instructor && <> · {classes[0].instructor}</>}</div>
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+              <span className="rounded-full bg-cloud px-2.5 py-0.5 font-semibold text-brand-900">{classes[0].date === T ? t("Today") : date(classes[0].date, { weekday: "short", day: "numeric", month: "short" })}</span>
+              <span className="text-slate-200">{time(classes[0].start)} – {time(classes[0].end)}</span>
+              {classes[0].room && <span className="text-slate-400">· {classes[0].room}</span>}
+            </div>
+          </HeroPanel>} />
         {checkInFromLink}
 
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="learning-stats">
+        <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" data-testid="learning-stats">
           <StatCard label={t("My courses")} value={num(enrolls.length)} icon={<BookOpen size={20} />} tone="indigo"
             hint={t("{n} new posts this week", { n: num(newThisWeek) })} />
           <StatCard label={t("To hand in")} value={num(todo.length)} icon={<ClipboardList size={20} />} tone={todo.some((x) => x.m.dueDate && x.m.dueDate < T) ? "red" : "amber"}

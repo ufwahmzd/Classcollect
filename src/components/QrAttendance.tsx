@@ -285,12 +285,12 @@ function MarkBadge({ mark }: { mark?: AttendanceMark }) {
 // ---------------------------------------------------------------- student
 
 /** The student's button: opens the camera to scan the class QR. */
-export function CheckInButton({ className = "" }: { className?: string }) {
+export function CheckInButton({ className = "", variant = "btn-primary" }: { className?: string; variant?: string }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button className={`btn-primary ${className}`} onClick={() => setOpen(true)} data-testid="scan-qr"><ScanLine size={17} />{t("Scan attendance QR")}</button>
+      <button className={`${variant} ${className}`} onClick={() => setOpen(true)} data-testid="scan-qr"><ScanLine size={17} />{t("Scan attendance QR")}</button>
       {open && <CheckInDialog onClose={() => setOpen(false)} />}
     </>
   );

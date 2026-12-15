@@ -1,8 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   LayoutGrid, Users, BookOpen, CalendarCheck, Wallet, CalendarClock, Receipt, BarChart3,
-  GraduationCap, CalendarRange, Settings, LogOut, Menu, X, Languages, Moon, Sun, Loader2, CloudCheck, ShieldCheck, WifiOff, Library, type LucideIcon,
+  GraduationCap, CalendarRange, Settings, LogOut, Menu, X, Languages, Moon, Sun, Loader2, CloudCheck, ShieldCheck, WifiOff, Library, Search, type LucideIcon,
 } from "lucide-react";
 import { useDb, useUser, signOut, useAppState, dismissSyncError, usePlatform } from "../lib/store";
 import { effectivePlan } from "../lib/logic";
@@ -11,6 +11,7 @@ import { useI18n } from "../lib/i18n";
 import { Logo } from "./Logo";
 import { canSee } from "../lib/roles";
 import { InstallButton } from "./Install";
+import { CommandMenu, shortcutLabel, useCommandShortcut, type CommandItem } from "./CommandMenu";
 
 // Teaching comes first: the center exists to teach. Money and admin follow.
 const NAV = [
@@ -101,38 +102,50 @@ export interface NavItem { to: string; label: string; icon: LucideIcon; end?: bo
 export interface NavGroup { section: string; items: NavItem[] }
 
 /**
- * The app frame: a side menu (a drawer on phones), a top bar and the page.
- * Staff and instructors each pass their own menu.
+ * The app frame: a floating midnight-navy side menu, a frosted top bar with search (Ctrl+K),
+ * and on phones a bottom tab bar with a "More" drawer. Staff and instructors pass their own menu.
  */
-export function Shell({ title, subtitle, groups, footer, person }: {
+export function Shell({ title, subtitle, groups, footer, person, tabs, search }: {
   title: string; subtitle: string; groups: NavGroup[]; footer?: ReactNode;
   person?: { name: string; sub: string };
+  /** Paths shown in the phone tab bar (up to 4); the rest live under "More". */
+  tabs?: string[];
+  search?: (q: string) => CommandItem[];
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
+  const [cmd, setCmd] = useState(false);
   const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
+  const openCmd = useCallback(() => setCmd(true), []);
+  useCommandShortcut(openCmd);
 
-  const sidebar: ReactNode = (
-    <div className="flex h-full flex-col bg-slate-900 text-slate-300">
-      <div className="flex items-center gap-3 border-b border-white/10 px-5 py-4">
-        <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-cloud text-lg font-bold text-brand-900">{title.charAt(0)}</div>
+  const visible = groups.filter((g) => g.items.length > 0);
+  const all = visible.flatMap((g) => g.items);
+  const tabItems = (tabs ? tabs.map((to) => all.find((i) => i.to === to)).filter((i): i is NavItem => !!i) : all).slice(0, 4);
+  const pages: CommandItem[] = visible.flatMap((g) => g.items.map((i) => ({ id: "page:" + i.to, label: t(i.label), to: i.to, icon: i.icon, group: g.section })));
+
+  const sidebar = (floating: boolean): ReactNode => (
+    <div className={`relative isolate flex h-full flex-col overflow-hidden bg-slate-900 text-slate-300 ${floating ? "rounded-3xl shadow-2xl shadow-slate-900/25 ring-1 ring-white/5" : ""}`}>
+      <div aria-hidden className="pointer-events-none absolute -top-24 -end-24 -z-10 size-72 rounded-full bg-[radial-gradient(closest-side,oklch(62%_0.11_255/.35),oklch(62%_0.11_255/.15)_50%,transparent)]" />
+      <div className="flex items-center gap-3 px-5 pt-5 pb-4">
+        <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-cloud text-lg font-bold text-brand-900 shadow-lg shadow-black/20">{title.charAt(0)}</div>
         <div className="min-w-0">
           <div className="truncate font-semibold text-white" dir="auto">{title}</div>
           <div className="text-xs text-slate-400">{subtitle}</div>
         </div>
       </div>
-      <nav className="flex-1 overflow-y-auto px-3 py-4">
-        {groups.filter((g) => g.items.length > 0).map((group) => (
-          <div key={group.section} className="mb-5">
-            <div className="px-3 pb-2 text-xs font-semibold tracking-wider text-slate-500 uppercase">{t(group.section)}</div>
+      <nav className="flex-1 overflow-y-auto px-3 pb-4">
+        {visible.map((group) => (
+          <div key={group.section} className="mt-3">
+            <div className="px-3 pb-1.5 text-[11px] font-semibold tracking-[.12em] text-slate-500 uppercase">{t(group.section)}</div>
             {group.items.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) =>
-                  `nav-item group relative mb-0.5 flex items-center gap-3 rounded-lg px-3 py-2 text-[15px] transition-colors duration-200 ${isActive ? "nav-active bg-white/10 font-medium text-white" : "hover:bg-white/5 hover:text-white"}`
+                  `nav-item group relative mb-0.5 flex items-center gap-3 rounded-xl px-3 py-2 text-[15px] transition-colors duration-200 ${isActive ? "nav-active bg-cloud font-semibold text-brand-900 shadow-lg shadow-black/20" : "hover:bg-white/[.06] hover:text-white"}`
                 }
               >
                 <item.icon size={19} strokeWidth={1.75} className="transition-transform duration-200 group-hover:scale-110" />
@@ -143,53 +156,81 @@ export function Shell({ title, subtitle, groups, footer, person }: {
           </div>
         ))}
       </nav>
-      {footer && <div className="border-t border-white/10 p-3">{footer}</div>}
+      {footer && <div className="p-3">{footer}</div>}
     </div>
   );
 
   return (
-    <div className="min-h-svh lg:ps-72">
-      <aside className="fixed inset-y-0 start-0 z-30 hidden w-72 lg:block">{sidebar}</aside>
+    <div className="min-h-svh lg:ps-[18rem]">
+      <aside className="fixed inset-y-3 start-3 z-30 hidden w-[16.5rem] lg:block">{sidebar(true)}</aside>
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden">
-          <div className="drawer-fade absolute inset-0 bg-slate-900/60" onClick={() => setOpen(false)} />
+          <div className="drawer-fade absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => setOpen(false)} />
           <div className="drawer-in absolute inset-y-0 start-0 w-72 max-w-[85vw] shadow-xl">
-            {sidebar}
+            {sidebar(false)}
             <button className="absolute end-2 top-4 rounded-lg p-2 text-slate-300 hover:bg-white/10" onClick={() => setOpen(false)} aria-label="Close menu"><X size={20} /></button>
           </div>
         </div>
       )}
-      <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6 dark:border-slate-800 dark:bg-slate-900/90">
-        <button className="icon-btn size-9 lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu"><Menu size={20} /></button>
-        <div className="min-w-0 lg:hidden"><Logo small /></div>
-        <div className="ms-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
-          <SyncStatus />
-          <InstallButton compact />
-          <ThemeButton />
-          <LangButton className="px-3" compact />
-          {person && (
-            <div className="hidden items-center gap-3 border-s border-slate-200 ps-3 sm:flex dark:border-slate-700">
-              <div className="grid size-9 place-items-center rounded-full bg-brand-50 font-semibold text-brand-600 dark:bg-brand-600/20">{person.name.charAt(0)}</div>
-              <div className="leading-tight">
-                <div className="text-sm font-medium">{person.name}</div>
-                <span className="text-xs text-brand-600 dark:text-brand-500">{person.sub}</span>
+      <header className="sticky top-0 z-20 px-3 pt-3 sm:px-4 lg:px-6">
+        <div className="glass flex h-14 items-center gap-2 rounded-2xl px-2 sm:gap-3 sm:px-3">
+          <div className="min-w-0 ps-1 lg:hidden"><Logo small /></div>
+          <button onClick={openCmd} data-testid="open-search"
+            className="hidden h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200/80 bg-white/60 px-3 text-sm text-slate-500 transition-colors hover:border-slate-300 hover:bg-white sm:flex sm:max-w-sm dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10">
+            <Search size={16} className="shrink-0" /><span className="truncate">{search ? t("Search pages, students and courses…") : t("Search pages…")}</span>
+            <kbd className="ms-auto rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-medium dark:border-white/10 dark:bg-transparent">{shortcutLabel}</kbd>
+          </button>
+          <div className="ms-auto flex shrink-0 items-center gap-1 sm:gap-2">
+            <SyncStatus />
+            <button className="icon-btn size-9 sm:hidden" onClick={openCmd} aria-label={t("Search")}><Search size={18} /></button>
+            <InstallButton compact />
+            <ThemeButton />
+            <LangButton className="px-3" compact />
+            {person && (
+              <div className="hidden items-center gap-2.5 border-s border-slate-200 ps-3 sm:flex dark:border-white/10">
+                <div className="grid size-9 place-items-center rounded-full bg-slate-900 font-semibold text-white dark:bg-cloud dark:text-brand-900">{person.name.charAt(0)}</div>
+                <div className="leading-tight">
+                  <div className="text-sm font-medium">{person.name}</div>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">{person.sub}</span>
+                </div>
               </div>
-            </div>
-          )}
-          <button className="icon-btn size-9" onClick={signOut} aria-label={t("Sign out")} title={t("Sign out")}><LogOut size={18} /></button>
+            )}
+            <button className="icon-btn size-9" onClick={signOut} aria-label={t("Sign out")} title={t("Sign out")}><LogOut size={18} /></button>
+          </div>
         </div>
       </header>
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
+      <main className="mx-auto max-w-7xl px-4 pt-6 pb-28 sm:px-6 sm:pt-8 lg:px-10 lg:pb-10">
         <div key={loc.pathname} className="page-enter">
           <Outlet />
         </div>
       </main>
+      {/* Phone tab bar */}
+      <nav aria-label={t("Main")} className="fixed inset-x-3 bottom-3 z-30 lg:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+        <div className="glass flex items-stretch justify-around rounded-2xl px-1 py-1.5">
+          {tabItems.map((item) => (
+            <NavLink key={item.to} to={item.to} end={item.end}
+              className={({ isActive }) => `relative flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-medium ${isActive ? "tab-active text-slate-900 dark:text-white" : "text-slate-500 dark:text-slate-400"}`}>
+              {({ isActive }) => <>
+                <span className={`tab-pill grid h-7 w-12 place-items-center rounded-full ${isActive ? "bg-slate-900 text-white dark:bg-cloud dark:text-brand-900" : ""}`}><item.icon size={18} strokeWidth={isActive ? 2.1 : 1.75} /></span>
+                <span className="max-w-full truncate">{t(item.label)}</span>
+                {item.badge && <span className="absolute top-0 end-[calc(50%-1.6rem)] size-2.5 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-900" />}
+              </>}
+            </NavLink>
+          ))}
+          <button onClick={() => setOpen(true)} aria-label="Open menu"
+            className="flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            <span className="grid h-7 w-12 place-items-center rounded-full"><Menu size={18} /></span>
+            <span>{t("More")}</span>
+          </button>
+        </div>
+      </nav>
+      <CommandMenu open={cmd} onClose={() => setCmd(false)} pages={pages} search={search} />
     </div>
   );
 }
 
 const countBadge = (n: number, title: string, amber?: boolean) => n > 0
-  ? <span className={`ms-auto rounded-full px-2 text-xs font-semibold text-white ${amber ? "bg-amber-500" : "bg-white/15"}`} title={title}>{n}</span>
+  ? <span className={`nav-badge ms-auto rounded-full px-2 text-xs font-semibold text-white ${amber ? "bg-amber-500" : "bg-white/15"}`} title={title}>{n}</span>
   : undefined;
 
 export function Layout() {
@@ -214,9 +255,16 @@ export function Layout() {
 
   return (
     <Shell title={db.center.name} subtitle="ClassCollect" groups={groups}
+      tabs={["/", "/students", "/attendance", "/payments"]}
+      search={(q) => [
+        ...db.students.filter((s) => s.name.toLowerCase().includes(q) || s.phone.includes(q)).slice(0, 6)
+          .map((s) => ({ id: "s:" + s.id, label: s.name, sub: s.phone, to: `/students/${s.id}`, icon: Users, group: "Students" })),
+        ...db.courses.filter((c) => c.name.toLowerCase().includes(q)).slice(0, 4)
+          .map((c) => ({ id: "c:" + c.id, label: c.name, sub: t("{n} groups", { n: db.groups.filter((g) => g.courseId === c.id).length }), to: `/courses/${c.id}`, icon: BookOpen, group: "Courses" })),
+      ]}
       person={me && { name: me.name, sub: t(me.role.charAt(0).toUpperCase() + me.role.slice(1)) }}
       footer={canSee(me?.role, "/settings") && (
-        <NavLink to="/settings?tab=subscription" className="flex items-center justify-between rounded-lg bg-white/5 px-4 py-3 text-sm hover:bg-white/10">
+        <NavLink to="/settings?tab=subscription" className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[.04] px-4 py-3 text-sm hover:bg-white/[.08]">
           <span className="text-slate-400">{t("Current plan")}</span>
           <span className="font-semibold text-white">{t(PLAN_NAME[effectivePlan(db.center)])}</span>
         </NavLink>

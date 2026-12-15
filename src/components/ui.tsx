@@ -3,6 +3,42 @@ import { createPortal } from "react-dom";
 import { X, Search } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 
+/** Time-of-day greeting. */
+export function greeting(t: (k: string, v?: Record<string, string | number>) => string, name: string) {
+  const h = new Date().getHours();
+  return t(h < 12 ? "Good morning, {name}" : h < 18 ? "Good afternoon, {name}" : "Good evening, {name}", { name });
+}
+
+/** Midnight-navy hero card at the top of a home page. */
+export function Hero({ eyebrow, title, subtitle, actions, aside, children }: {
+  eyebrow?: ReactNode; title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; aside?: ReactNode; children?: ReactNode;
+}) {
+  return (
+    <section className="hero mb-6 p-6 sm:p-8" data-testid="hero">
+      <div className="flex flex-wrap items-start justify-between gap-6">
+        <div className="min-w-0 max-w-2xl flex-1">
+          {eyebrow && <div className="mb-2 text-xs font-semibold tracking-[.14em] text-brand-200 uppercase">{eyebrow}</div>}
+          <h1 className="text-3xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-4xl">{title}</h1>
+          {subtitle && <div className="mt-2 text-slate-300">{subtitle}</div>}
+          {actions && <div className="mt-6 flex flex-wrap gap-2">{actions}</div>}
+        </div>
+        {aside && <div className="w-full min-w-0 sm:w-80">{aside}</div>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** A frosted panel inside the hero, e.g. "Next class". */
+export function HeroPanel({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="rounded-2xl border border-white/10 bg-white/[.06] p-4 backdrop-blur">
+      <div className="mb-2 text-xs font-semibold tracking-[.12em] text-slate-400 uppercase">{label}</div>
+      {children}
+    </div>
+  );
+}
+
 export function PageHeader({ title, subtitle, actions, back }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; back?: ReactNode }) {
   return (
     <div className="mb-6">
@@ -29,15 +65,15 @@ export type Tone = keyof typeof TONES;
 
 export function StatCard({ label, value, hint, icon, tone = "indigo", hintClass }: { label: string; value: ReactNode; hint?: ReactNode; icon: ReactNode; tone?: Tone; hintClass?: string }) {
   return (
-    <div className="card p-5">
+    <div className="card group min-w-0 p-4 transition-transform duration-200 hover:-translate-y-0.5 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-sm text-slate-500 dark:text-slate-400">{label}</div>
-          <div className="mt-2 text-2xl font-bold tracking-tight tabular-nums">{value}</div>
+          <div className="text-sm font-medium text-slate-500 dark:text-slate-400">{label}</div>
+          <div className="mt-2 text-2xl font-bold tracking-tight tabular-nums [overflow-wrap:anywhere] sm:text-3xl">{value}</div>
         </div>
-        <div className={`grid size-10 shrink-0 place-items-center rounded-lg ${TONES[tone]}`}>{icon}</div>
+        <div className={`hidden size-11 shrink-0 place-items-center rounded-2xl min-[400px]:grid ${TONES[tone]}`}>{icon}</div>
       </div>
-      {hint && <div className={`mt-3 text-sm ${hintClass ?? "text-slate-500 dark:text-slate-400"}`}>{hint}</div>}
+      {hint && <div className={`mt-3 text-sm [overflow-wrap:anywhere] ${hintClass ?? "text-slate-500 dark:text-slate-400"}`}>{hint}</div>}
     </div>
   );
 }
@@ -59,8 +95,8 @@ export function Badge({ tone = "gray", children }: { tone?: BadgeTone; children:
 export function Tabs<K extends string>({ tabs, value, onChange, end }: { tabs: { key: K; label: string; count?: number }[]; value: K; onChange: (k: K) => void; end?: ReactNode }) {
   const { num } = useI18n();
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 dark:border-slate-800">
-      <div className="-mb-px flex gap-1 overflow-x-auto" role="tablist">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/70 px-3 py-2.5 dark:border-white/[.07]">
+      <div className="flex gap-1 overflow-x-auto rounded-xl bg-slate-100/80 p-1 dark:bg-white/5" role="tablist">
         {tabs.map((tab) => {
           const active = tab.key === value;
           return (
@@ -69,13 +105,13 @@ export function Tabs<K extends string>({ tabs, value, onChange, end }: { tabs: {
               role="tab"
               aria-selected={active}
               onClick={() => onChange(tab.key)}
-              className={`flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-medium whitespace-nowrap transition-colors ${
-                active ? "border-brand-600 text-brand-600 dark:text-brand-500" : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+              className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors ${
+                active ? "bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white" : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
               }`}
             >
               {tab.label}
               {tab.count !== undefined && (
-                <span className={`rounded-full px-2 py-0.5 text-xs ${active ? "bg-brand-50 text-brand-600 dark:bg-brand-600/20" : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"}`}>
+                <span className={`rounded-full px-2 py-0.5 text-xs ${active ? "bg-slate-900 text-white dark:bg-cloud dark:text-brand-900" : "bg-white/70 text-slate-600 dark:bg-white/10 dark:text-slate-400"}`}>
                   {num(tab.count)}
                 </span>
               )}
