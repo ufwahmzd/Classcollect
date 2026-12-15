@@ -930,4 +930,13 @@ export const AR: Record<string, string> = {
   "Nothing found": "لا توجد نتائج",
   "{n} classes today": "{n} حصص اليوم",
   "{n} answers to grade": "{n} إجابات للتصحيح",
+  "Monthly reports from your instructors": "التقارير الشهرية من مدرّسيك",
+  "Remaining balance: {b}": "المبلغ المتبقي: {b}",
+  "Your classes this week": "حصصك هذا الأسبوع",
+  "{p} present or late": "{p} حضور أو تأخير",
+  "Learning": "التعلّم",
+  "Progress": "التقدّم",
+  "Fees": "الرسوم",
+  "Home": "الرئيسية",
+  "Search pages, courses and material…": "ابحث في الصفحات والدورات والمحتوى…",
 };

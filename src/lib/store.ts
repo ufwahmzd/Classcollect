@@ -577,6 +577,8 @@ export function finishRecovery() {
 }
 
 export function signOut() {
+  // The next person starts on their own home page, not wherever this one was.
+  if (location.hash && location.hash !== "#/") location.hash = "#/";
   if (state.mode === "cloud") {
     endCloudSession(null);
     return;

@@ -22,8 +22,8 @@ export function useCommandShortcut(open: () => void) {
 }
 
 /** Search box: jump to any page, or to a student or course by name. */
-export function CommandMenu({ open, onClose, pages, search }: {
-  open: boolean; onClose: () => void; pages: CommandItem[]; search?: (q: string) => CommandItem[];
+export function CommandMenu({ open, onClose, pages, search, hint }: {
+  open: boolean; onClose: () => void; pages: CommandItem[]; search?: (q: string) => CommandItem[]; hint?: string;
 }) {
   const { t } = useI18n();
   const nav = useNavigate();
@@ -66,7 +66,7 @@ export function CommandMenu({ open, onClose, pages, search }: {
         <div className="flex items-center gap-3 border-b border-slate-200/70 px-4 dark:border-white/10">
           <Search size={18} className="shrink-0 text-slate-400" />
           <input ref={input} autoFocus value={q} onChange={(e) => setQ(e.target.value)} dir="auto"
-            placeholder={search ? t("Search pages, students and courses…") : t("Search pages…")}
+            placeholder={t(hint ?? (search ? "Search pages, students and courses…" : "Search pages…"))}
             className="h-14 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-slate-400"
             aria-label={t("Search")} role="combobox" aria-expanded="true" aria-controls="cmd-list"
             onKeyDown={(e) => {

@@ -98,19 +98,20 @@ function SyncStatus() {
   );
 }
 
-export interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: ReactNode }
+export interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: ReactNode; /** Shorter label for the phone tab bar. */ short?: string }
 export interface NavGroup { section: string; items: NavItem[] }
 
 /**
  * The app frame: a floating midnight-navy side menu, a frosted top bar with search (Ctrl+K),
  * and on phones a bottom tab bar with a "More" drawer. Staff and instructors pass their own menu.
  */
-export function Shell({ title, subtitle, groups, footer, person, tabs, search }: {
+export function Shell({ title, subtitle, groups, footer, person, tabs, search, searchHint }: {
   title: string; subtitle: string; groups: NavGroup[]; footer?: ReactNode;
   person?: { name: string; sub: string };
   /** Paths shown in the phone tab bar (up to 4); the rest live under "More". */
   tabs?: string[];
   search?: (q: string) => CommandItem[];
+  searchHint?: string;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -177,7 +178,7 @@ export function Shell({ title, subtitle, groups, footer, person, tabs, search }:
           <div className="min-w-0 ps-1 lg:hidden"><Logo small /></div>
           <button onClick={openCmd} data-testid="open-search"
             className="hidden h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200/80 bg-white/60 px-3 text-sm text-slate-500 transition-colors hover:border-slate-300 hover:bg-white sm:flex sm:max-w-sm dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10">
-            <Search size={16} className="shrink-0" /><span className="truncate">{search ? t("Search pages, students and courses…") : t("Search pages…")}</span>
+            <Search size={16} className="shrink-0" /><span className="truncate">{t(searchHint ?? (search ? "Search pages, students and courses…" : "Search pages…"))}</span>
             <kbd className="ms-auto rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-medium dark:border-white/10 dark:bg-transparent">{shortcutLabel}</kbd>
           </button>
           <div className="ms-auto flex shrink-0 items-center gap-1 sm:gap-2">
@@ -212,7 +213,7 @@ export function Shell({ title, subtitle, groups, footer, person, tabs, search }:
               className={({ isActive }) => `relative flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-medium ${isActive ? "tab-active text-slate-900 dark:text-white" : "text-slate-500 dark:text-slate-400"}`}>
               {({ isActive }) => <>
                 <span className={`tab-pill grid h-7 w-12 place-items-center rounded-full ${isActive ? "bg-slate-900 text-white dark:bg-cloud dark:text-brand-900" : ""}`}><item.icon size={18} strokeWidth={isActive ? 2.1 : 1.75} /></span>
-                <span className="max-w-full truncate">{t(item.label)}</span>
+                <span className="max-w-full truncate">{t(item.short ?? item.label)}</span>
                 {item.badge && <span className="absolute top-0 end-[calc(50%-1.6rem)] size-2.5 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-900" />}
               </>}
             </NavLink>
@@ -224,7 +225,7 @@ export function Shell({ title, subtitle, groups, footer, person, tabs, search }:
           </button>
         </div>
       </nav>
-      <CommandMenu open={cmd} onClose={() => setCmd(false)} pages={pages} search={search} />
+      <CommandMenu open={cmd} onClose={() => setCmd(false)} pages={pages} search={search} hint={searchHint} />
     </div>
   );
 }
