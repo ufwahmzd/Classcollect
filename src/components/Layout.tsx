@@ -116,7 +116,7 @@ export function Shell({ title, subtitle, groups, footer, person }: {
   const sidebar: ReactNode = (
     <div className="flex h-full flex-col bg-slate-900 text-slate-300">
       <div className="flex items-center gap-3 border-b border-white/10 px-5 py-4">
-        <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-600 text-lg font-bold text-white">{title.charAt(0)}</div>
+        <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-cloud text-lg font-bold text-brand-900">{title.charAt(0)}</div>
         <div className="min-w-0">
           <div className="truncate font-semibold text-white" dir="auto">{title}</div>
           <div className="text-xs text-slate-400">{subtitle}</div>
