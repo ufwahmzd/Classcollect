@@ -19,7 +19,7 @@ import Reports from "./pages/Reports";
 import Instructors from "./pages/Instructors";
 import SettingsPage from "./pages/Settings";
 import ReceiptPage from "./pages/Receipt";
-import Portal from "./pages/portal/Portal";
+import { PortalLayout, PortalHome, PortalMaterial, PortalTimetable, PortalCourses, PortalAttendance, PortalReports, PortalPayments, PortalInstallments } from "./pages/portal/Portal";
 import InvitedSignup from "./pages/portal/Signup";
 import { TeacherCourses, TeacherLayout, TeacherTime, TeacherTimetable, TeacherToday } from "./pages/teacher/Teacher";
 import TimetablePage from "./pages/Timetable";
@@ -61,7 +61,20 @@ export default function App() {
         {!user && <Route path="*" element={<Login />} />}
         {user && <Route path="/receipt/:id" element={<ReceiptPage />} />}
         {user && <Route path="/report/:id" element={<ReportPage />} />}
-        {user?.kind === "student" && <Route path="*" element={<Portal />} />}
+        {user?.kind === "student" && (
+          <Route element={<PortalLayout />}>
+            <Route index element={<PortalHome />} />
+            <Route path="material" element={<PortalMaterial />} />
+            <Route path="timetable" element={<PortalTimetable />} />
+            <Route path="courses" element={<PortalCourses />} />
+            <Route path="attendance" element={<PortalAttendance />} />
+            <Route path="reports" element={<PortalReports />} />
+            <Route path="payments" element={<PortalPayments />} />
+            <Route path="installments" element={<PortalInstallments />} />
+            <Route path="checkin" element={null} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        )}
         {user?.kind === "instructor" && (
           <Route element={<TeacherLayout />}>
             <Route index element={<TeacherToday />} />

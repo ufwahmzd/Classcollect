@@ -57,8 +57,8 @@ export function TeacherLayout() {
     { section: "Teaching", items: [
       { to: "/", label: "Today", icon: LayoutGrid, end: true },
       { to: "/timetable", label: "Timetable", icon: CalendarRange },
-      { to: "/courses", label: "My courses", icon: BookOpen, badge: badge(toGrade, t("Answers to grade")) },
-      { to: "/students", label: "My students", icon: Users },
+      { to: "/courses", label: "My courses", short: "Courses", icon: BookOpen, badge: badge(toGrade, t("Answers to grade")) },
+      { to: "/students", label: "My students", short: "Students", icon: Users },
       { to: "/reports", label: "Monthly reports", icon: FileBarChart },
     ] },
     { section: "Work", items: [

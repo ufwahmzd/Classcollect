@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Link } from "react-router-dom";
 import { X, Search } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 
@@ -63,9 +64,8 @@ const TONES = {
 } as const;
 export type Tone = keyof typeof TONES;
 
-export function StatCard({ label, value, hint, icon, tone = "indigo", hintClass }: { label: string; value: ReactNode; hint?: ReactNode; icon: ReactNode; tone?: Tone; hintClass?: string }) {
-  return (
-    <div className="card group min-w-0 p-4 transition-transform duration-200 hover:-translate-y-0.5 sm:p-5">
+export function StatCard({ label, value, hint, icon, tone = "indigo", hintClass, href }: { label: string; value: ReactNode; hint?: ReactNode; icon: ReactNode; tone?: Tone; hintClass?: string; href?: string }) {
+  const body = (<>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="text-sm font-medium text-slate-500 dark:text-slate-400">{label}</div>
@@ -74,8 +74,9 @@ export function StatCard({ label, value, hint, icon, tone = "indigo", hintClass 
         <div className={`hidden size-11 shrink-0 place-items-center rounded-2xl min-[400px]:grid ${TONES[tone]}`}>{icon}</div>
       </div>
       {hint && <div className={`mt-3 text-sm [overflow-wrap:anywhere] ${hintClass ?? "text-slate-500 dark:text-slate-400"}`}>{hint}</div>}
-    </div>
-  );
+    </>);
+  const cls = "card group block min-w-0 p-4 transition-transform duration-200 hover:-translate-y-0.5 sm:p-5";
+  return href ? <Link to={href} className={cls}>{body}</Link> : <div className={cls}>{body}</div>;
 }
 
 const BADGES = {
