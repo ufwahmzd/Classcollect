@@ -17,12 +17,13 @@ import { MyInstaPayPayments, PayWithInstaPay, payableEnrollments } from "../../c
 import { StudentClassroom } from "../../components/Materials";
 import { ReportList } from "../../components/Reports";
 import { Timetable, timetableFor } from "../../components/Timetable";
+import { byId } from "../../lib/lookup";
 
 /** Everything the student's pages share, worked out once per render. */
 function usePortal() {
   const db = useDb();
   const user = useUser();
-  const s = user?.kind === "student" ? db.students.find((x) => x.id === user.studentId) : undefined;
+  const s = user?.kind === "student" ? byId(db.students, user.studentId) : undefined;
   return useMemo(() => {
     if (!s) return null;
     const enrolls = studentEnrollments(db, s.id).filter((e) => e.enrollment.status !== "withdrawn");
@@ -91,7 +92,7 @@ export function PortalLayout() {
           ...p.enrolls.filter((e) => e.courseName.toLowerCase().includes(q))
             .map((e) => ({ id: "c:" + e.enrollment.id, label: e.courseName, sub: e.groupName, to: "/courses", icon: BookOpen, group: "My courses" })),
           ...p.openPosts.filter((m) => m.title.toLowerCase().includes(q)).slice(0, 6)
-            .map((m) => ({ id: "m:" + m.id, label: m.title, sub: db.courses.find((c) => c.id === m.courseId)?.name, to: "/material", icon: Library, group: "Course material" })),
+            .map((m) => ({ id: "m:" + m.id, label: m.title, sub: byId(db.courses, m.courseId)?.name, to: "/material", icon: Library, group: "Course material" })),
         ]}
         footer={
           <NavLink to="/payments" className="block rounded-2xl border border-white/10 bg-white/[.04] px-4 py-3 text-sm hover:bg-white/[.08]">
@@ -262,8 +263,8 @@ export function PortalCourses() {
       <div className="card">
         <div className="grid gap-4 p-4 md:grid-cols-2">
           {enrolls.map((e) => {
-            const g = db.groups.find((x) => x.id === e.enrollment.groupId)!;
-            const ins = db.instructors.find((i) => i.id === g.instructorId);
+            const g = byId(db.groups, e.enrollment.groupId)!;
+            const ins = byId(db.instructors, g.instructorId);
             const a = attendanceFor(db, s.id, g.id);
             const pct = e.enrollment.agreedPrice ? (e.paid / e.enrollment.agreedPrice) * 100 : 100;
             return (
@@ -309,8 +310,8 @@ export function PortalAttendance() {
             <thead><tr><th>{t("Date")}</th><th>{t("Course")}</th><th>{t("Status")}</th></tr></thead>
             <tbody>
               {sessions.map((x) => {
-                const g = db.groups.find((y) => y.id === x.groupId);
-                const c = db.courses.find((y) => y.id === g?.courseId);
+                const g = byId(db.groups, x.groupId);
+                const c = byId(db.courses, g?.courseId);
                 const m = x.marks[s.id];
                 return (
                   <tr key={x.id}>

@@ -3,13 +3,17 @@
 
 import type { AttendanceMark, Center, Db, Enrollment, Installment, Material, PlanId, ReportSummary, Shift, Student } from "./types";
 import { addDays, addMonths, daysBetween, fromISO, monthKey, today } from "./dates";
+import { byId, derived, where } from "./lookup";
 
 export const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export function paidForEnrollment(db: Db, enrollmentId: string): number {
-  return round2(
-    db.payments.filter((p) => p.enrollmentId === enrollmentId).reduce((s, p) => s + p.amount, 0),
-  );
+  const paid = derived(db.payments, "paid", () => {
+    const m = new Map<string, number>();
+    for (const p of db.payments) m.set(p.enrollmentId, (m.get(p.enrollmentId) ?? 0) + p.amount);
+    return m;
+  });
+  return round2(paid.get(enrollmentId) ?? 0);
 }
 
 export interface EnrollmentInfo {
@@ -21,8 +25,8 @@ export interface EnrollmentInfo {
 }
 
 export function enrollmentInfo(db: Db, e: Enrollment): EnrollmentInfo {
-  const group = db.groups.find((g) => g.id === e.groupId);
-  const course = db.courses.find((c) => c.id === group?.courseId);
+  const group = byId(db.groups, e.groupId);
+  const course = byId(db.courses, group?.courseId);
   const paid = paidForEnrollment(db, e.id);
   return {
     enrollment: e,
@@ -34,9 +38,8 @@ export function enrollmentInfo(db: Db, e: Enrollment): EnrollmentInfo {
 }
 
 export function studentEnrollments(db: Db, studentId: string): EnrollmentInfo[] {
-  return db.enrollments
-    .filter((e) => e.studentId === studentId)
-    .sort((a, b) => b.enrolledAt.localeCompare(a.enrolledAt))
+  return where(db.enrollments, "studentId", studentId)
+    .slice().sort((a, b) => b.enrolledAt.localeCompare(a.enrolledAt))
     .map((e) => enrollmentInfo(db, e));
 }
 
@@ -63,9 +66,8 @@ export interface InstallmentInfo {
  */
 export function installmentsForEnrollment(db: Db, enrollmentId: string, asOf = today()): InstallmentInfo[] {
   let pool = paidForEnrollment(db, enrollmentId);
-  return db.installments
-    .filter((i) => i.enrollmentId === enrollmentId)
-    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+  return where(db.installments, "enrollmentId", enrollmentId)
+    .slice().sort((a, b) => a.dueDate.localeCompare(b.dueDate))
     .map((inst) => {
       const paid = round2(Math.min(pool, inst.amount));
       pool = round2(pool - paid);
@@ -91,30 +93,45 @@ export function allInstallments(db: Db, asOf = today()) {
     .flatMap((e) => installmentsForEnrollment(db, e.id, asOf).map((info) => ({ ...info, enrollment: e })));
 }
 
+type Tally = { present: number; late: number; absent: number };
+
+/** Attendance marks per student, and per student in each group, from all sessions. */
+function tallies(db: Db) {
+  return derived(db.sessions, "tallies", () => {
+    const all = new Map<string, Tally>();
+    const inGroup = new Map<string, Tally>();
+    const bump = (m: Map<string, Tally>, k: string, mark: AttendanceMark) => {
+      let t = m.get(k);
+      if (!t) m.set(k, (t = { present: 0, late: 0, absent: 0 }));
+      if (mark === "present" || mark === "late" || mark === "absent") t[mark]++;
+    };
+    for (const s of db.sessions) {
+      for (const sid in s.marks) {
+        const mark = s.marks[sid];
+        bump(all, sid, mark);
+        bump(inGroup, s.groupId + "|" + sid, mark);
+      }
+    }
+    return { all, inGroup };
+  });
+}
+
 export function attendanceFor(db: Db, studentId: string, groupId?: string) {
-  let present = 0;
-  let late = 0;
-  let absent = 0;
-  for (const s of db.sessions) {
-    if (groupId && s.groupId !== groupId) continue;
-    const m: AttendanceMark | undefined = s.marks[studentId];
-    if (m === "present") present++;
-    else if (m === "late") late++;
-    else if (m === "absent") absent++;
-  }
+  const t = tallies(db);
+  const { present, late, absent } = (groupId ? t.inGroup.get(groupId + "|" + studentId) : t.all.get(studentId)) ?? { present: 0, late: 0, absent: 0 };
   const total = present + late + absent;
   return { present, late, absent, total, rate: total ? ((present + late) / total) * 100 : null };
 }
 
 export function groupEnrollments(db: Db, groupId: string) {
-  return db.enrollments.filter((e) => e.groupId === groupId && e.status !== "withdrawn");
+  return where(db.enrollments, "groupId", groupId).filter((e) => e.status !== "withdrawn");
 }
 
 export function instructorEarnings(db: Db, instructorId: string) {
-  const inst = db.instructors.find((i) => i.id === instructorId);
+  const inst = byId(db.instructors, instructorId);
   if (!inst) return { students: 0, earned: 0, paidOut: 0, owed: 0 };
-  const groups = db.groups.filter((g) => g.instructorId === instructorId).map((g) => g.id);
-  const enrolls = db.enrollments.filter((e) => groups.includes(e.groupId) && e.status !== "withdrawn");
+  const enrolls = where(db.groups, "instructorId", instructorId)
+    .flatMap((g) => where(db.enrollments, "groupId", g.id)).filter((e) => e.status !== "withdrawn");
   let earned = 0;
   if (inst.commissionType === "fixed") earned = enrolls.length * inst.commissionValue;
   else {
@@ -135,6 +152,7 @@ export const PLANS = {
   free: { price: 0, maxStudents: 25 },
   starter: { price: 299, maxStudents: 150 },
   growth: { price: 499, maxStudents: 1000 },
+  pro: { price: 999, maxStudents: 5000 },
 } as const;
 
 /** How many months a subscription payment can cover. */
@@ -146,7 +164,7 @@ export function effectivePlan(c: Pick<Center, "plan" | "paidUntil">, on = today(
 }
 
 export function activeStudents(db: Db): number {
-  return db.students.filter((s) => s.status === "active").length;
+  return derived(db.students, "active", () => db.students.filter((s) => s.status === "active").length);
 }
 
 /** How many active students the center's plan allows today. */
@@ -166,7 +184,7 @@ export function newId(prefix: string): string {
 
 /** InstaPay amounts reported for an enrollment and still waiting for staff. */
 export function pendingInstaPay(db: Db, enrollmentId: string): number {
-  return round2(db.paymentRequests.filter((r) => r.enrollmentId === enrollmentId && r.status === "pending").reduce((s, r) => s + r.amount, 0));
+  return round2(where(db.paymentRequests, "enrollmentId", enrollmentId).filter((r) => r.status === "pending").reduce((s, r) => s + r.amount, 0));
 }
 
 /** Normalise an InstaPay transaction reference the way the server does. */
@@ -195,31 +213,31 @@ export function materialAccess(db: Db, e: Enrollment, asOf = today()): { open: t
 
 /** Material and assignments posted for this group or its whole course, newest first. */
 export function materialsForGroup(db: Db, groupId: string): Material[] {
-  const g = db.groups.find((x) => x.id === groupId);
+  const g = byId(db.groups, groupId);
   if (!g) return [];
-  return db.materials
-    .filter((m) => m.courseId === g.courseId && (m.groupId === null || m.groupId === groupId))
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return where(db.materials, "courseId", g.courseId)
+    .filter((m) => m.groupId === null || m.groupId === groupId)
+    .slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 /** Groups an instructor teaches: their own, plus unassigned groups of their courses. */
 export function instructorGroups(db: Db, instructorId: string) {
   return db.groups.filter((g) => g.instructorId === instructorId
-    || (g.instructorId === null && db.courses.find((c) => c.id === g.courseId)?.instructorId === instructorId));
+    || (g.instructorId === null && byId(db.courses, g.courseId)?.instructorId === instructorId));
 }
 
 /** Courses an instructor teaches: ones they lead, and the courses of their groups. */
 export function teacherCourses(db: Db, instructorId: string) {
   const groups = instructorGroups(db, instructorId);
   const ids = [...new Set([...db.courses.filter((c) => c.instructorId === instructorId).map((c) => c.id), ...groups.map((g) => g.courseId)])];
-  return ids.map((id) => db.courses.find((c) => c.id === id)).filter((c) => !!c)
+  return ids.map((id) => byId(db.courses, id)).filter((c) => !!c)
     .map((c) => ({ course: c, leads: c.instructorId === instructorId, groups: groups.filter((g) => g.courseId === c.id) }));
 }
 
 /** Students currently in the groups a material is meant for. */
 export function materialAudience(db: Db, m: Material) {
-  const groups = db.groups.filter((g) => g.courseId === m.courseId && (m.groupId === null || g.id === m.groupId)).map((g) => g.id);
-  return db.enrollments.filter((e) => groups.includes(e.groupId) && e.status !== "withdrawn");
+  return where(db.groups, "courseId", m.courseId).filter((g) => m.groupId === null || g.id === m.groupId)
+    .flatMap((g) => where(db.enrollments, "groupId", g.id)).filter((e) => e.status !== "withdrawn");
 }
 
 export function formatBytes(n: number): string {
@@ -254,9 +272,9 @@ export function upcomingClasses(db: Db, from: string, days: number, groupIds?: s
     for (const { g, s } of todays) {
       out.push({
         date: d, start: s.start, end: s.end, groupId: g.id,
-        course: db.courses.find((c) => c.id === g.courseId)?.name ?? "",
+        course: byId(db.courses, g.courseId)?.name ?? "",
         group: g.name, room: g.room,
-        instructor: db.instructors.find((i) => i.id === (g.instructorId ?? db.courses.find((c) => c.id === g.courseId)?.instructorId))?.name ?? "",
+        instructor: byId(db.instructors, g.instructorId ?? byId(db.courses, g.courseId)?.instructorId)?.name ?? "",
       });
     }
   }
@@ -296,15 +314,18 @@ export interface TeacherStudent {
 
 /** The students in an instructor's groups, with how they're doing there. */
 export function teacherStudents(db: Db, instructorId: string): TeacherStudent[] {
-  const groups = instructorGroups(db, instructorId).map((g) => g.id);
   const byStudent = new Map<string, Enrollment[]>();
-  for (const e of db.enrollments) {
-    if (!groups.includes(e.groupId) || e.status === "withdrawn") continue;
-    byStudent.set(e.studentId, [...(byStudent.get(e.studentId) ?? []), e]);
+  for (const g of instructorGroups(db, instructorId)) {
+    for (const e of where(db.enrollments, "groupId", g.id)) {
+      if (e.status === "withdrawn") continue;
+      const list = byStudent.get(e.studentId);
+      if (list) list.push(e);
+      else byStudent.set(e.studentId, [e]);
+    }
   }
   const out: TeacherStudent[] = [];
   for (const [sid, ens] of byStudent) {
-    const student = db.students.find((s) => s.id === sid);
+    const student = byId(db.students, sid);
     if (!student) continue;
     let present = 0, late = 0, absent = 0;
     for (const e of ens) {
@@ -314,7 +335,7 @@ export function teacherStudents(db: Db, instructorId: string): TeacherStudent[] 
     const total = present + late + absent;
     const mats = [...new Map(ens.flatMap((e) => materialsForGroup(db, e.groupId)).map((m) => [m.id, m])).values()];
     const assignments = mats.filter((m) => m.kind === "assignment");
-    const subs = db.submissions.filter((s) => s.studentId === sid);
+    const subs = where(db.submissions, "studentId", sid);
     const handedIn = assignments.filter((m) => subs.some((s) => s.materialId === m.id)).length;
     const scored = mats.filter((m) => m.kind !== "material" && m.maxScore)
       .map((m) => ({ m, s: subs.find((s) => s.materialId === m.id) }))
@@ -328,18 +349,18 @@ export function teacherStudents(db: Db, instructorId: string): TeacherStudent[] 
 
 /** The figures for a student's monthly report, from the instructor's groups. */
 export function monthSummary(db: Db, studentId: string, month: string, groupIds: string[], asOf = today()): ReportSummary {
-  const ens = db.enrollments.filter((e) => e.studentId === studentId && groupIds.includes(e.groupId));
+  const ens = where(db.enrollments, "studentId", studentId).filter((e) => groupIds.includes(e.groupId));
   const groups = ens.map((e) => e.groupId);
   const attendance = { present: 0, late: 0, absent: 0 };
-  for (const s of db.sessions) {
-    if (!groups.includes(s.groupId) || monthKey(s.date) !== month) continue;
+  for (const s of groups.flatMap((g) => where(db.sessions, "groupId", g))) {
+    if (monthKey(s.date) !== month) continue;
     const m = s.marks[studentId];
     if (m) attendance[m]++;
   }
   const mats = [...new Map(groups.flatMap((g) => materialsForGroup(db, g)).map((m) => [m.id, m])).values()];
-  const course = (m: Material) => db.courses.find((c) => c.id === m.courseId)?.name ?? "";
+  const course = (m: Material) => byId(db.courses, m.courseId)?.name ?? "";
   const when = (m: Material) => m.dueDate ?? m.createdAt.slice(0, 10);
-  const sub = (m: Material) => db.submissions.find((s) => s.materialId === m.id && s.studentId === studentId);
+  const sub = (m: Material) => where(db.submissions, "studentId", studentId).find((s) => s.materialId === m.id);
   const inMonth = mats.filter((m) => monthKey(when(m)) === month).sort((a, b) => when(a).localeCompare(when(b)));
   const assignments: ReportSummary["assignments"] = [];
   for (const m of inMonth.filter((x) => x.kind === "assignment")) {
@@ -391,9 +412,10 @@ export function hoursText(min: number, t: (s: string, v?: Record<string, string 
 
 /** A student's assignments they can open and haven't handed in, soonest due first. */
 export function assignmentsToDo(db: Db, studentId: string) {
-  return db.enrollments
-    .filter((e) => e.studentId === studentId && e.status !== "withdrawn" && materialAccess(db, e).open)
+  const mine = where(db.submissions, "studentId", studentId);
+  return where(db.enrollments, "studentId", studentId)
+    .filter((e) => e.status !== "withdrawn" && materialAccess(db, e).open)
     .flatMap((e) => materialsForGroup(db, e.groupId).filter((m) => m.kind === "assignment").map((m) => ({ m, enrollment: e })))
-    .filter(({ m }) => !db.submissions.some((s) => s.materialId === m.id && s.studentId === studentId))
+    .filter(({ m }) => !mine.some((s) => s.materialId === m.id))
     .sort((a, b) => (a.m.dueDate ?? "9999").localeCompare(b.m.dueDate ?? "9999"));
 }

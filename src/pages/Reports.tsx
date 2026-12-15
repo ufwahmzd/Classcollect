@@ -8,6 +8,7 @@ import { downloadCsv } from "../lib/csv";
 import { PageHeader, Tabs } from "../components/ui";
 import { BarChart } from "../components/bits";
 import { METHOD_LABEL } from "../components/dialogs";
+import { byId } from "../lib/lookup";
 
 type Tab = "revenue" | "balances" | "history" | "attendance" | "courses" | "instructors";
 
@@ -32,11 +33,11 @@ export default function Reports() {
       .filter((x) => x.balance > 0)
       .sort((a, b) => b.balance - a.balance);
     const history = [...db.payments].sort((a, b) => b.date.localeCompare(a.date)).map((p) => {
-      const e = db.enrollments.find((x) => x.id === p.enrollmentId)!;
-      return { p, s: db.students.find((x) => x.id === e.studentId)!, info: enrollmentInfo(db, e) };
+      const e = byId(db.enrollments, p.enrollmentId)!;
+      return { p, s: byId(db.students, e.studentId)!, info: enrollmentInfo(db, e) };
     });
     const attendance = db.groups.map((g) => {
-      const c = db.courses.find((x) => x.id === g.courseId)!;
+      const c = byId(db.courses, g.courseId)!;
       const sessions = db.sessions.filter((s) => s.groupId === g.id);
       const marks = sessions.flatMap((s) => Object.values(s.marks));
       const ok = marks.filter((m) => m !== "absent").length;
@@ -48,7 +49,7 @@ export default function Reports() {
       const es = gs.flatMap((g) => groupEnrollments(db, g.id));
       const expected = round2(es.reduce((s, e) => s + e.agreedPrice, 0));
       const collected = round2(es.reduce((s, e) => s + enrollmentInfo(db, e).paid, 0));
-      const ins = db.instructors.find((i) => i.id === c.instructorId);
+      const ins = byId(db.instructors, c.instructorId);
       let cost = 0;
       if (ins) cost = ins.commissionType === "fixed" ? es.length * ins.commissionValue : (collected * ins.commissionValue) / 100;
       return { c, groups: gs.length, students: es.length, expected, collected, cost: round2(cost), profit: round2(collected - cost) };

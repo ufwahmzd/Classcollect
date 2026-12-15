@@ -3,7 +3,7 @@
 
 export type Lang = "en" | "ar";
 export type Role = "owner" | "admin" | "accountant" | "receptionist";
-export type PlanId = "free" | "starter" | "growth";
+export type PlanId = "free" | "starter" | "growth" | "pro";
 
 export interface Center {
   name: string;

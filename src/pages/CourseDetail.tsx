@@ -10,6 +10,7 @@ import { PageHeader, Empty, Modal, confirmDialog } from "../components/ui";
 import { ScheduleChips } from "../components/bits";
 import { CourseDialog, GroupDialog } from "../components/dialogs";
 import { BackLink } from "./StudentProfile";
+import { byId } from "../lib/lookup";
 
 export default function CourseDetail() {
   const { id } = useParams();
@@ -20,10 +21,10 @@ export default function CourseDetail() {
   const [group, setGroup] = useState<Group | null | undefined>(undefined);
   const [roster, setRoster] = useState<Group | null>(null);
 
-  const c = db.courses.find((x) => x.id === id);
+  const c = byId(db.courses, id);
   if (!c) return <Empty>{t("Course not found.")}</Empty>;
   const groups = db.groups.filter((g) => g.courseId === c.id).sort((a, b) => b.startDate.localeCompare(a.startDate));
-  const ins = db.instructors.find((i) => i.id === c.instructorId);
+  const ins = byId(db.instructors, c.instructorId);
 
   const removeCourse = () => {
     if (groups.some((g) => groupEnrollments(db, g.id).length)) return alert(t("This course has enrolled students, so it can't be deleted."));
@@ -68,7 +69,7 @@ export default function CourseDetail() {
           const en = groupEnrollments(db, g.id);
           const expected = round2(en.reduce((s, e) => s + e.agreedPrice, 0));
           const collected = round2(en.reduce((s, e) => s + enrollmentInfo(db, e).paid, 0));
-          const gi = db.instructors.find((i) => i.id === g.instructorId);
+          const gi = byId(db.instructors, g.instructorId);
           return (
             <div key={g.id} className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 last:border-0 dark:border-slate-800">
               <div className="min-w-0 space-y-2">
@@ -108,7 +109,7 @@ export default function CourseDetail() {
         <Modal open title={`${roster.name} · ${t("Students")}`} onClose={() => setRoster(null)}>
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
             {groupEnrollments(db, roster.id).map((e) => {
-              const s = db.students.find((x) => x.id === e.studentId)!;
+              const s = byId(db.students, e.studentId)!;
               const info = enrollmentInfo(db, e);
               return (
                 <li key={e.id} className="flex items-center justify-between py-2.5">

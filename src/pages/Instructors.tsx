@@ -9,6 +9,7 @@ import { MonthPicker } from "../components/Reports";
 import { useClockTime } from "./teacher/Teacher";
 import type { Instructor, Shift } from "../lib/types";
 import { PageHeader, Empty, Modal, Field, Badge, confirmDialog } from "../components/ui";
+import { byId } from "../lib/lookup";
 
 export default function Instructors() {
   const db = useDb();
@@ -93,7 +94,7 @@ function InstructorDialog({ instructor, onClose }: { instructor?: Instructor; on
     const v = Number(f.commissionValue);
     if (!(v >= 0) || (f.commissionType === "percent" && v > 100)) return setErr(t("Enter a valid commission."));
     const data = { name: f.name.trim(), phone: f.phone.trim(), email: f.email.trim(), commissionType: f.commissionType as Instructor["commissionType"], commissionValue: v };
-    if (instructor) mutate((d) => Object.assign(d.instructors.find((x) => x.id === instructor.id)!, data));
+    if (instructor) mutate((d) => Object.assign(byId(d.instructors, instructor.id)!, data));
     else mutate((d) => d.instructors.push({ id: newId("ins"), paidOut: 0, ...data }));
     onClose();
   };
@@ -128,7 +129,7 @@ function PayoutDialog({ instructor, onClose }: { instructor: Instructor; onClose
   const save = () => {
     const a = Number(amount);
     if (!(a > 0) || a > owed) return setErr(t("Enter an amount up to {b}.", { b: money(owed) }));
-    mutate((d) => { const i = d.instructors.find((x) => x.id === instructor.id)!; i.paidOut = round2(i.paidOut + a); });
+    mutate((d) => { const i = byId(d.instructors, instructor.id)!; i.paidOut = round2(i.paidOut + a); });
     onClose();
   };
   return (
@@ -150,7 +151,7 @@ function AccountDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const db = useDb();
   const { mode } = useAppState();
   const { t } = useI18n();
-  const i = db.instructors.find((x) => x.id === id);
+  const i = byId(db.instructors, id);
   const [email, setEmail] = useState(i?.email ?? "");
   const [err, setErr] = useState("");
   const [copied, setCopied] = useState(false);
@@ -167,11 +168,11 @@ function AccountDialog({ id, onClose }: { id: string; onClose: () => void }) {
       || db.staff.some((x) => x.email.trim().toLowerCase() === e) || db.students.some((x) => x.email.trim().toLowerCase() === e && x.portal !== "none")) {
       return setErr(t("This email is already used by another account in your center."));
     }
-    mutate((d) => { const x = d.instructors.find((y) => y.id === i.id)!; x.email = e; x.portal = "invited"; });
+    mutate((d) => { const x = byId(d.instructors, i.id)!; x.email = e; x.portal = "invited"; });
   };
   const revoke = () => {
     if (!confirmDialog(t("Remove {name}'s instructor account? They will be signed out right away. Their posts stay.", { name: i.name }))) return;
-    mutate((d) => { const x = d.instructors.find((y) => y.id === i.id)!; x.portal = "none"; delete x.portalPassword; });
+    mutate((d) => { const x = byId(d.instructors, i.id)!; x.portal = "none"; delete x.portalPassword; });
   };
 
   return (
@@ -228,7 +229,7 @@ function TimesheetDialog({ instructor, onClose }: { instructor: Instructor; onCl
   const [edit, setEdit] = useState<Shift | null>(null);
   const can = canWrite(roleOf(db, user), "shifts", "update");
   const { shifts, minutes } = monthShifts(db, instructor.id, month);
-  const clockOut = (s: Shift) => mutate((d) => { d.shifts.find((x) => x.id === s.id)!.end = new Date().toISOString(); });
+  const clockOut = (s: Shift) => mutate((d) => { byId(d.shifts, s.id)!.end = new Date().toISOString(); });
   const remove = (s: Shift) => { if (confirmDialog(t("Delete this shift?"))) mutate((d) => { d.shifts = d.shifts.filter((x) => x.id !== s.id); }); };
   return (
     <Modal open wide onClose={onClose} title={t("Timesheet: {name}", { name: instructor.name })}
@@ -280,7 +281,7 @@ function ShiftDialog({ shift, onClose }: { shift: Shift; onClose: () => void }) 
     if (isNaN(s.getTime()) || (e && isNaN(e.getTime()))) return setErr(t("Enter valid times."));
     if (e && (e < s || e.getTime() - s.getTime() > 24 * 3600000)) return setErr(t("Clock-out must be after clock-in, and within 24 hours."));
     mutate((d) => {
-      const x = d.shifts.find((y) => y.id === shift.id)!;
+      const x = byId(d.shifts, shift.id)!;
       x.start = s.toISOString();
       x.end = e ? e.toISOString() : null;
       if (note.trim()) x.note = note.trim().slice(0, 300); else delete x.note;

@@ -1,12 +1,69 @@
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CheckCircle2, Printer, Plus, Trash2 } from "lucide-react";
+import { CheckCircle2, Printer, Plus, Search, Trash2 } from "lucide-react";
 import { getDb, mutate, useDb } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import { addMonths, today } from "../lib/dates";
 import { activeStudents, enrollmentInfo, groupEnrollments, newId, round2, studentLimit } from "../lib/logic";
 import type { ClassSlot, Course, Group, PaymentMethod, Student } from "../lib/types";
 import { Field, Modal } from "./ui";
+import { byId, where } from "../lib/lookup";
+
+// ---------- Student picker ----------
+
+/**
+ * Find a student by typing part of their name or phone number. A big center
+ * has thousands of students: too many for a drop-down list on a phone.
+ */
+export function StudentPicker({ value, onChange, disabled }: { value: string; onChange: (id: string) => void; disabled?: boolean }) {
+  const db = useDb();
+  const { t } = useI18n();
+  const [q, setQ] = useState("");
+  const query = useDeferredValue(q);
+  const picked = byId(db.students, value);
+  const matches = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return [];
+    const out: Student[] = [];
+    for (const s of db.students) {
+      if (`${s.name} ${s.phone} ${s.email}`.toLowerCase().includes(needle)) out.push(s);
+      if (out.length >= 30) break;
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name)).slice(0, 8);
+  }, [db.students, query]);
+
+  if (picked) {
+    return (
+      <div className="input flex items-center justify-between gap-2" data-testid="student-picked">
+        <span className="min-w-0 truncate">{picked.name} <span className="text-slate-500" dir="ltr">· {picked.phone}</span></span>
+        {!disabled && <button type="button" className="shrink-0 text-sm font-medium text-brand-600 hover:underline" onClick={() => { onChange(""); setQ(""); }}>{t("Change")}</button>}
+      </div>
+    );
+  }
+  return (
+    <div>
+      <div className="relative">
+        <Search size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-slate-400" />
+        <input type="search" className="input ps-9" value={q} onChange={(e) => setQ(e.target.value)} disabled={disabled}
+          placeholder={t("Type a name or phone number")} aria-label={t("Find a student")} data-testid="student-search" autoFocus />
+      </div>
+      {query.trim() && (
+        <ul className="mt-1 max-h-64 overflow-auto rounded-xl border border-slate-200 dark:border-slate-700" role="listbox" aria-label={t("Students")}>
+          {matches.map((s) => (
+            <li key={s.id}>
+              <button type="button" role="option" aria-selected={false} className="flex w-full items-center justify-between gap-2 px-3 py-2 text-start text-sm hover:bg-slate-50 dark:hover:bg-slate-800"
+                onClick={() => { onChange(s.id); setQ(""); }}>
+                <span className="min-w-0 truncate font-medium">{s.name}</span>
+                <span className="shrink-0 text-slate-500" dir="ltr">{s.phone}</span>
+              </button>
+            </li>
+          ))}
+          {!matches.length && <li className="px-3 py-2 text-sm text-slate-500">{t("No students match.")}</li>}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 // ---------- Student ----------
 
@@ -33,7 +90,7 @@ export function StudentDialog({ open, onClose, student }: { open: boolean; onClo
       return setErr(t("Your plan allows {max} active students and you've reached that. Upgrade in Settings → Subscription, or save this student as inactive.", { max: studentLimit(getDb()) }));
     }
     if (student) {
-      mutate((db) => Object.assign(db.students.find((s) => s.id === student.id)!, data));
+      mutate((db) => Object.assign(byId(db.students, student.id)!, data));
       onClose();
     } else {
       const id = newId("stu");
@@ -79,9 +136,8 @@ export function PaymentDialog({ open, onClose, studentId, enrollmentId }: { open
   const [err, setErr] = useState("");
   const [saved, setSaved] = useState<{ id: string; receiptNo: number } | null>(null);
 
-  const students = useMemo(() => [...db.students].sort((a, b) => a.name.localeCompare(b.name)), [db.students]);
   const enrolls = useMemo(
-    () => db.enrollments.filter((e) => e.studentId === sid && e.status !== "withdrawn").map((e) => enrollmentInfo(db, e)),
+    () => where(db.enrollments, "studentId", sid).filter((e) => e.status !== "withdrawn").map((e) => enrollmentInfo(db, e)),
     [db, sid],
   );
   const current = enrolls.find((x) => x.enrollment.id === eid) ?? (enrolls.length === 1 ? enrolls[0] : undefined);
@@ -120,10 +176,7 @@ export function PaymentDialog({ open, onClose, studentId, enrollmentId }: { open
       footer={<><button className="btn-secondary" onClick={onClose}>{t("Cancel")}</button><button className="btn-primary" onClick={save}>{t("Save")}</button></>}>
       <div className="space-y-4">
         <Field label={t("Student")} required>
-          <select className="input" value={sid} onChange={(e) => { setSid(e.target.value); setEid(""); setErr(""); }} disabled={!!studentId}>
-            <option value="">{t("Choose a student…")}</option>
-            {students.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.phone}</option>)}
-          </select>
+          <StudentPicker value={sid} onChange={(id) => { setSid(id); setEid(""); setErr(""); }} disabled={!!studentId} />
         </Field>
         <Field label={t("Course / group")} required>
           <select className="input" value={current?.enrollment.id ?? ""} onChange={(e) => { setEid(e.target.value); setErr(""); }} disabled={!sid}>
@@ -171,7 +224,7 @@ export function EnrollDialog({ open, onClose, studentId }: { open: boolean; onCl
   const { t, money, date: fmtDate } = useI18n();
   const options = db.groups
     .filter((g) => g.endDate >= today())
-    .map((g) => ({ g, c: db.courses.find((c) => c.id === g.courseId)!, n: groupEnrollments(db, g.id).length }));
+    .map((g) => ({ g, c: byId(db.courses, g.courseId)!, n: groupEnrollments(db, g.id).length }));
   const [gid, setGid] = useState(options[0]?.g.id ?? "");
   const sel = options.find((o) => o.g.id === gid);
   const [price, setPrice] = useState<string>(sel ? String(sel.c.price) : "");
@@ -182,7 +235,7 @@ export function EnrollDialog({ open, onClose, studentId }: { open: boolean; onCl
     if (!sel) return setErr(t("Choose a group."));
     if (db.enrollments.some((e) => e.studentId === studentId && e.groupId === sel.g.id && e.status !== "withdrawn")) return setErr(t("Already enrolled in this group."));
     if (sel.n >= sel.g.capacity) return setErr(t("This group is full."));
-    if (db.students.find((x) => x.id === studentId)?.status !== "active" && activeStudents(db) >= studentLimit(db)) {
+    if (byId(db.students, studentId)?.status !== "active" && activeStudents(db) >= studentLimit(db)) {
       return setErr(t("Enrolling makes this student active, but your plan allows {max} active students and you've reached that. Upgrade in Settings → Subscription.", { max: studentLimit(db) }));
     }
     const p = Number(price);
@@ -196,7 +249,7 @@ export function EnrollDialog({ open, onClose, studentId }: { open: boolean; onCl
       for (let k = 0; k < n; k++) {
         d.installments.push({ id: newId("ins"), enrollmentId: id, dueDate: addMonths(start, k), amount: k === n - 1 ? round2(p - each * (n - 1)) : each });
       }
-      const s = d.students.find((x) => x.id === studentId);
+      const s = byId(d.students, studentId);
       if (s) s.status = "active";
     });
     onClose();
@@ -232,14 +285,14 @@ export function EnrollDialog({ open, onClose, studentId }: { open: boolean; onCl
 export function InstallmentPlanDialog({ open, onClose, enrollmentId }: { open: boolean; onClose: () => void; enrollmentId?: string }) {
   const db = useDb();
   const { t, money } = useI18n();
-  const enrollOptions = db.enrollments
+  const [sid, setSid] = useState(() => byId(db.enrollments, enrollmentId)?.studentId ?? "");
+  const enrollOptions = where(db.enrollments, "studentId", sid)
     .filter((e) => e.status !== "withdrawn")
-    .map((e) => ({ e, info: enrollmentInfo(db, e), s: db.students.find((s) => s.id === e.studentId)! }))
-    .sort((a, b) => a.s.name.localeCompare(b.s.name));
-  const [eid, setEid] = useState(enrollmentId ?? enrollOptions[0]?.e.id ?? "");
+    .map((e) => ({ e, info: enrollmentInfo(db, e), s: byId(db.students, e.studentId)! }));
+  const [eid, setEid] = useState(enrollmentId ?? "");
   const sel = enrollOptions.find((o) => o.e.id === eid);
   const existing = (id: string) =>
-    db.installments.filter((i) => i.enrollmentId === id).sort((a, b) => a.dueDate.localeCompare(b.dueDate)).map((i) => ({ dueDate: i.dueDate, amount: String(i.amount) }));
+    where(db.installments, "enrollmentId", id).slice().sort((a, b) => a.dueDate.localeCompare(b.dueDate)).map((i) => ({ dueDate: i.dueDate, amount: String(i.amount) }));
   const [rows, setRows] = useState(() => (eid ? existing(eid) : []));
   const [err, setErr] = useState("");
   const total = round2(rows.reduce((s, r) => s + (Number(r.amount) || 0), 0));
@@ -266,11 +319,22 @@ export function InstallmentPlanDialog({ open, onClose, enrollmentId }: { open: b
     <Modal open={open} onClose={onClose} wide title={t("Installment plan")}
       footer={<><button className="btn-secondary" onClick={onClose}>{t("Cancel")}</button><button className="btn-primary" onClick={save}>{t("Save")}</button></>}>
       <div className="space-y-4">
-        <Field label={t("Student and course")} required>
-          <select className="input" value={eid} disabled={!!enrollmentId} onChange={(e) => { setEid(e.target.value); setRows(existing(e.target.value)); setErr(""); }}>
-            {enrollOptions.map(({ e, info, s }) => <option key={e.id} value={e.id}>{s.name} — {info.courseName} · {info.groupName}</option>)}
-          </select>
+        <Field label={t("Student")} required>
+          <StudentPicker value={sid} disabled={!!enrollmentId} onChange={(id) => {
+            setSid(id);
+            const only = where(getDb().enrollments, "studentId", id).filter((e) => e.status !== "withdrawn");
+            const first = only.length === 1 ? only[0].id : "";
+            setEid(first); setRows(first ? existing(first) : []); setErr("");
+          }} />
         </Field>
+        {sid && (
+          <Field label={t("Course / group")} required>
+            <select className="input" value={eid} disabled={!!enrollmentId} onChange={(e) => { setEid(e.target.value); setRows(existing(e.target.value)); setErr(""); }}>
+              {!sel && <option value="">{enrollOptions.length ? t("Choose…") : t("This student has no enrollments")}</option>}
+              {enrollOptions.map(({ e, info }) => <option key={e.id} value={e.id}>{info.courseName} · {info.groupName}</option>)}
+            </select>
+          </Field>
+        )}
         {sel && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-slate-500">{t("Agreed price")}: <b className="text-slate-900 dark:text-slate-100">{money(sel.e.agreedPrice)}</b></span>
@@ -314,7 +378,7 @@ export function CourseDialog({ open, onClose, course }: { open: boolean; onClose
     if (!f.name.trim()) return setErr(t("Name is required."));
     if (!(Number(f.price) >= 0) || f.price === "") return setErr(t("Enter a valid price."));
     const data = { name: f.name.trim(), description: f.description.trim(), price: Number(f.price), durationWeeks: Number(f.durationWeeks) || 1, instructorId: f.instructorId || null };
-    if (course) mutate((d) => Object.assign(d.courses.find((c) => c.id === course.id)!, data));
+    if (course) mutate((d) => Object.assign(byId(d.courses, course.id)!, data));
     else {
       const id = newId("crs");
       mutate((d) => d.courses.push({ id, ...data }));
@@ -347,7 +411,7 @@ export function CourseDialog({ open, onClose, course }: { open: boolean; onClose
 export function GroupDialog({ open, onClose, courseId, group }: { open: boolean; onClose: () => void; courseId: string; group?: Group }) {
   const db = useDb();
   const { t, weekday } = useI18n();
-  const course = db.courses.find((c) => c.id === courseId);
+  const course = byId(db.courses, courseId);
   const [f, setF] = useState({
     name: group?.name ?? "",
     instructorId: group?.instructorId ?? course?.instructorId ?? "",
@@ -363,7 +427,7 @@ export function GroupDialog({ open, onClose, courseId, group }: { open: boolean;
     if (f.endDate < f.startDate) return setErr(t("End date must be after the start date."));
     if (slots.some((s) => s.end <= s.start)) return setErr(t("Each class must end after it starts."));
     const data = { name: f.name.trim(), instructorId: f.instructorId || null, room: f.room.trim(), capacity: Number(f.capacity) || 1, startDate: f.startDate, endDate: f.endDate, schedule: slots };
-    if (group) mutate((d) => Object.assign(d.groups.find((g) => g.id === group.id)!, data));
+    if (group) mutate((d) => Object.assign(byId(d.groups, group.id)!, data));
     else mutate((d) => d.groups.push({ id: newId("grp"), courseId, ...data }));
     onClose();
   };

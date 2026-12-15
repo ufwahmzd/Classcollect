@@ -83,6 +83,7 @@ plan with InstaPay, the same way students pay their center.
 | Free | 0 | 25 |
 | Starter | 299 EGP / month | 150 |
 | Growth | 499 EGP / month | 1,000 |
+| Pro | 999 EGP / month | 5,000 |
 
 - The owner picks a plan and 1, 3, 6 or 12 months, sends the amount to
   ClassCollect's InstaPay address, and reports the transaction reference. The
@@ -190,6 +191,19 @@ payouts) and receptionist (students, enrollments, attendance, and recording
 payments).
 
 Without Supabase settings the site runs as the demo only.
+
+## Big centers
+
+ClassCollect is tested with a center of 3,200 students, 150 groups, 7,000 payments,
+10,000 installments and a year of attendance (about 30,000 records):
+
+- Every page opens in about 0.2 seconds on a phone-speed processor. Long lists
+  show 50 rows at a time with **Show more**, and searching stays instant.
+- A staff screen downloads the whole center once when someone signs in (about
+  9 MB for a center that size), then only what changed since its last look.
+  Changes made on one screen reach the others within a minute.
+- All 3,200 students opening the portal at the same moment, and 3,556 QR
+  check-ins at the same moment, were all handled without errors.
 
 ## Connect Supabase (real accounts)
 

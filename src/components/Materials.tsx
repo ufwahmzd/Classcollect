@@ -8,6 +8,7 @@ import { formatBytes, instructorGroups, materialAccess, materialAudience, materi
 import { canWrite, roleOf } from "../lib/roles";
 import type { FileRef, Material, Submission } from "../lib/types";
 import { Badge, Empty, Field, Modal, confirmDialog } from "./ui";
+import { byId } from "../lib/lookup";
 
 // ---------------------------------------------------------------- small pieces
 
@@ -119,7 +120,7 @@ export function PostCard({ m, actions, children, scope }: { m: Material; actions
 export function useScopeLabel() {
   const db = useDb();
   const { t } = useI18n();
-  return (m: Material) => m.groupId ? (db.groups.find((g) => g.id === m.groupId)?.name ?? "—") : t("All groups");
+  return (m: Material) => m.groupId ? (byId(db.groups, m.groupId)?.name ?? "—") : t("All groups");
 }
 
 // ---------------------------------------------------------------- instructor
@@ -130,7 +131,7 @@ export function PostDialog({ post, courseId, kind, onClose }: { post?: Material;
   const user = useUser();
   const { t } = useI18n();
   const me = user?.kind === "instructor" ? user.instructorId : "";
-  const course = db.courses.find((c) => c.id === courseId);
+  const course = byId(db.courses, courseId);
   const leads = course?.instructorId === me;
   const groups = instructorGroups(db, me).filter((g) => g.courseId === courseId);
   const scopes = [...(leads ? [{ v: "", l: t("All groups of this course") }] : []), ...groups.map((g) => ({ v: g.id, l: g.name }))];
@@ -202,7 +203,7 @@ export function AnswersPanel({ m }: { m: Material }) {
   const db = useDb();
   const { t, date } = useI18n();
   const rows = materialAudience(db, m)
-    .map((e) => ({ e, s: db.students.find((x) => x.id === e.studentId), a: db.submissions.find((x) => x.materialId === m.id && x.studentId === e.studentId) }))
+    .map((e) => ({ e, s: byId(db.students, e.studentId), a: db.submissions.find((x) => x.materialId === m.id && x.studentId === e.studentId) }))
     .sort((x, y) => (x.s?.name ?? "").localeCompare(y.s?.name ?? ""));
   if (!rows.length) return <p className="mt-3 text-sm text-slate-500">{t("No students in this group yet.")}</p>;
   return (
@@ -235,7 +236,7 @@ export function ScoresPanel({ m }: { m: Material }) {
   const { t } = useI18n();
   const max = m.maxScore ?? 0;
   const rows = materialAudience(db, m)
-    .map((e) => ({ e, s: db.students.find((x) => x.id === e.studentId), a: db.submissions.find((x) => x.materialId === m.id && x.studentId === e.studentId) }))
+    .map((e) => ({ e, s: byId(db.students, e.studentId), a: db.submissions.find((x) => x.materialId === m.id && x.studentId === e.studentId) }))
     .sort((x, y) => (x.s?.name ?? "").localeCompare(y.s?.name ?? ""));
   const initial = () => Object.fromEntries(rows.map(({ e, a }) => [e.studentId, a?.score !== undefined ? String(a.score) : ""]));
   const [vals, setVals] = useState<Record<string, string>>(initial);
@@ -546,7 +547,7 @@ export function StaffCourseMaterial({ courseId }: { courseId: string }) {
       <p className="text-sm text-slate-500">{t("The course's instructor posts material and assignments from their instructor account. Students see them once they've paid.")}</p>
       {err && <p className="text-sm text-red-600">{t(err)}</p>}
       {posts.map((m) => {
-        const author = db.instructors.find((i) => i.id === m.instructorId)?.name ?? "—";
+        const author = byId(db.instructors, m.instructorId)?.name ?? "—";
         const answers = db.submissions.filter((s) => s.materialId === m.id).length;
         return (
           <PostCard key={m.id} m={m} scope={`${scope(m)} · ${author}`}

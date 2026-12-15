@@ -14,12 +14,13 @@ import { CopyRow } from "./InstaPay";
 // reference; a ClassCollect admin checks it arrived and approves it, which
 // extends the plan (see cc_review_subscription in supabase/schema.sql).
 
-export const PLAN_NAME: Record<PlanId, string> = { free: "Free", starter: "Starter", growth: "Growth" };
+export const PLAN_NAME: Record<PlanId, string> = { free: "Free", starter: "Starter", growth: "Growth", pro: "Pro" };
 
 const FEATURES: Record<PlanId, string[]> = {
   free: ["Up to 25 active students", "1 staff account", "Payments and receipts"],
   starter: ["Up to 150 active students", "5 staff accounts", "Installments and reports", "Student portal"],
   growth: ["Up to 1,000 active students", "Unlimited staff", "Everything in Starter", "Priority support"],
+  pro: ["Up to 5,000 active students", "Unlimited staff", "Everything in Growth", "For large centers"],
 };
 
 export function SubscriptionStatusBadge({ r }: { r: SubscriptionRequest }) {
@@ -103,8 +104,8 @@ export function SubscriptionTab() {
         </div>
       )}
 
-      <div className="grid gap-4 md:grid-cols-3">
-        {(["free", "starter", "growth"] as const).map((p) => {
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        {(["free", "starter", "growth", "pro"] as const).map((p) => {
           const current = plan === p;
           const tooSmall = active > PLANS[p].maxStudents;
           return (

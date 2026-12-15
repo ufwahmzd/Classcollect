@@ -10,6 +10,7 @@ import { KIND_ICON, KIND_LABEL, KIND_TONE } from "../../components/Materials";
 import { MonthPicker, ReportFigures, useMonthName } from "../../components/Reports";
 import type { StudentReport } from "../../lib/types";
 import { useMe } from "./Teacher";
+import { byId } from "../../lib/lookup";
 
 const pct = (n: number | null) => (n === null ? "—" : `${Math.round(n)}%`);
 
@@ -34,8 +35,8 @@ export function TeacherStudents() {
   const rows = all.filter((x) => (group === "all" || x.enrollments.some((e) => e.groupId === group))
     && (!q.trim() || x.student.name.toLowerCase().includes(q.trim().toLowerCase())));
   const groupName = (id: string) => {
-    const g = db.groups.find((x) => x.id === id);
-    return `${db.courses.find((c) => c.id === g?.courseId)?.name ?? ""} · ${g?.name ?? ""}`;
+    const g = byId(db.groups, id);
+    return `${byId(db.courses, g?.courseId)?.name ?? ""} · ${g?.name ?? ""}`;
   };
   const avgAtt = all.filter((x) => x.attendance.rate !== null);
   const avgGrade = all.filter((x) => x.average !== null);
@@ -108,8 +109,8 @@ export function TeacherStudent() {
       <ReportEditor key={`${id}/${month}`} studentId={id} month={month} setMonth={(m) => setParams({ month: m }, { replace: true })} />
 
       {info.enrollments.map((e) => {
-        const g = db.groups.find((x) => x.id === e.groupId);
-        const c = db.courses.find((x) => x.id === g?.courseId);
+        const g = byId(db.groups, e.groupId);
+        const c = byId(db.courses, g?.courseId);
         const att = attendanceFor(db, id, e.groupId);
         const work = materialsForGroup(db, e.groupId).filter((m) => m.kind !== "material");
         return (

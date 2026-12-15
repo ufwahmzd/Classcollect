@@ -7,6 +7,7 @@ import { addMonths, monthKey, today } from "../lib/dates";
 import type { ReportSummary, StudentReport } from "../lib/types";
 import { Badge, Empty, confirmDialog } from "./ui";
 import { LangButton } from "./Layout";
+import { byId } from "../lib/lookup";
 
 /** The current month and the ones before it, newest first (YYYY-MM). */
 export function recentMonths(n = 6): string[] {
@@ -124,7 +125,7 @@ export function ReportList({ reports, canDelete }: { reports: StudentReport[]; c
             <div className="min-w-0 flex-1">
               <div className="font-medium">{name(r.month)}</div>
               <div className="text-sm text-slate-500">
-                {db.instructors.find((i) => i.id === r.instructorId)?.name ?? "—"} · {t("Attendance")} {classes ? `${Math.round(((a.present + a.late) / classes) * 100)}%` : "—"} · {t("Average grade")} {pct(avg)}
+                {byId(db.instructors, r.instructorId)?.name ?? "—"} · {t("Attendance")} {classes ? `${Math.round(((a.present + a.late) / classes) * 100)}%` : "—"} · {t("Average grade")} {pct(avg)}
               </div>
             </div>
             {user?.kind !== "student" && <Badge tone={r.published ? "green" : "gray"}>{t(r.published ? "Shared" : "Draft")}</Badge>}
@@ -146,13 +147,13 @@ export function ReportPage() {
   const nav = useNavigate();
   const { t, lang, date } = useI18n();
   const name = useMonthName();
-  const r = db.reports.find((x) => x.id === id);
+  const r = byId(db.reports, id);
   const allowed = r && (user?.kind === "staff"
     || (user?.kind === "instructor" && r.instructorId === user.instructorId)
     || (user?.kind === "student" && r.studentId === user.studentId && r.published));
   if (!r || !allowed) return <div className="p-10 text-center">{t("Report not found.")}</div>;
-  const s = db.students.find((x) => x.id === r.studentId);
-  const ins = db.instructors.find((x) => x.id === r.instructorId);
+  const s = byId(db.students, r.studentId);
+  const ins = byId(db.instructors, r.instructorId);
   return (
     <div className="min-h-svh bg-slate-100 py-6 print:bg-white print:py-0 dark:bg-slate-950">
       <div className="mx-auto mb-4 flex max-w-3xl items-center justify-between gap-2 px-4 print:hidden">

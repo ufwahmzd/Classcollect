@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { X, Search } from "lucide-react";
@@ -8,6 +8,31 @@ import { useI18n } from "../lib/i18n";
 export function greeting(t: (k: string, v?: Record<string, string | number>) => string, name: string) {
   const h = new Date().getHours();
   return t(h < 12 ? "Good morning, {name}" : h < 18 ? "Good afternoon, {name}" : "Good evening, {name}", { name });
+}
+
+/**
+ * Long lists (a big center has thousands of students and payments) show the
+ * first rows and a "Show more" button instead of drawing every row at once.
+ * The count resets whenever `reset` changes, e.g. when a filter changes.
+ */
+export function useShowMore<T>(rows: readonly T[], reset: unknown, step = 50) {
+  const [n, setN] = useState(step);
+  const key = JSON.stringify(reset);
+  const [lastKey, setLastKey] = useState(key);
+  if (key !== lastKey) { setLastKey(key); setN(step); }
+  const shown = rows.length > n ? rows.slice(0, n) : rows;
+  const more = rows.length > n ? <ShowMore shown={n} total={rows.length} onMore={() => setN(n + step * 4)} /> : null;
+  return [shown, more] as const;
+}
+
+function ShowMore({ shown, total, onMore }: { shown: number; total: number; onMore: () => void }) {
+  const { t, num } = useI18n();
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-3 border-t border-slate-100 px-4 py-3 text-sm dark:border-slate-800" data-testid="show-more">
+      <span className="text-slate-500">{t("Showing {n} of {total}", { n: num(shown), total: num(total) })}</span>
+      <button type="button" className="btn-secondary btn-sm" onClick={onMore}>{t("Show more")}</button>
+    </div>
+  );
 }
 
 /** Midnight-navy hero card at the top of a home page. */

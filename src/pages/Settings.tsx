@@ -8,6 +8,7 @@ import { roleOf } from "../lib/roles";
 import type { Lang, Role } from "../lib/types";
 import { PageHeader, Tabs, Field, Badge, Modal, confirmDialog } from "../components/ui";
 import { SubscriptionTab } from "../components/Subscription";
+import { byId } from "../lib/lookup";
 
 type Tab = "center" | "staff" | "subscription";
 const ROLES: Role[] = ["owner", "admin", "accountant", "receptionist"];
@@ -175,7 +176,7 @@ function StaffSettings() {
                 <td dir="ltr" style={{ textAlign: "start" }}>{s.email}</td>
                 <td>
                   <select className="input w-40 py-1.5" value={s.role} disabled={locked(s.role)}
-                    onChange={(e) => mutate((d) => { d.staff.find((x) => x.id === s.id)!.role = e.target.value as Role; })}>
+                    onChange={(e) => mutate((d) => { byId(d.staff, s.id)!.role = e.target.value as Role; })}>
                     {ROLES.filter((r) => r !== "owner" || myRole === "owner" || s.role === "owner").map((r) => <option key={r} value={r}>{t(r.charAt(0).toUpperCase() + r.slice(1))}</option>)}
                   </select>
                 </td>

@@ -55,6 +55,12 @@ create table if not exists public.records (
 );
 
 create index if not exists records_student_idx on public.records (center_id, student_id);
+-- Staff screens download only what changed since they last looked (see
+-- cc_records_deleted below and loadChanges in src/lib/cloud.ts).
+create index if not exists records_updated_idx on public.records (center_id, updated_at);
+-- Signing up looks for the invitation that matches the email.
+create index if not exists records_invite_email_idx on public.records (collection, lower(trim(data ->> 'email')))
+  where collection in ('staff', 'students', 'instructors');
 create index if not exists records_group_idx on public.records (center_id, group_id);
 -- A receipt number is never used twice inside a center.
 create unique index if not exists records_receipt_no_idx
@@ -107,7 +113,7 @@ insert into public.platform (id, data)
 create table if not exists public.subscription_requests (
   id text primary key,
   center_id uuid not null references public.centers (id) on delete cascade,
-  plan text not null check (plan in ('starter', 'growth')),
+  plan text not null check (plan in ('starter', 'growth', 'pro')),
   months int not null check (months in (1, 3, 6, 12)),
   amount numeric not null check (amount > 0),
   reference text not null check (reference ~ '^[A-Z0-9-]{4,40}$'),
@@ -121,6 +127,8 @@ create table if not exists public.subscription_requests (
   created_at timestamptz not null default now(),
   reviewed_at timestamptz
 );
+alter table public.subscription_requests drop constraint if exists subscription_requests_plan_check;
+alter table public.subscription_requests add constraint subscription_requests_plan_check check (plan in ('starter', 'growth', 'pro'));
 -- One InstaPay transaction can only pay for one subscription.
 create unique index if not exists subscription_requests_ref_idx
   on public.subscription_requests (upper(reference)) where status <> 'rejected';
@@ -228,19 +236,19 @@ $$;
 -- Plans. The same numbers are in PLANS in src/lib/logic.ts.
 create or replace function public.cc_plan_price(p text) returns numeric
 language sql immutable set search_path = '' as $$
-  select case p when 'starter' then 299 when 'growth' then 499 else 0 end::numeric
+  select case p when 'starter' then 299 when 'growth' then 499 when 'pro' then 999 else 0 end::numeric
 $$;
 
 create or replace function public.cc_plan_limit(p text) returns int
 language sql immutable set search_path = '' as $$
-  select case p when 'starter' then 150 when 'growth' then 1000 else 25 end
+  select case p when 'starter' then 150 when 'growth' then 1000 when 'pro' then 5000 else 25 end
 $$;
 
 -- The plan a center is on today: a paid plan only counts up to and including
 -- its paidUntil date; after that the center is back on Free.
 create or replace function public.cc_effective_plan(d jsonb) returns text
 language sql stable set search_path = '' as $$
-  select case when d ->> 'plan' in ('starter', 'growth') and public.cc_is_date(d ->> 'paidUntil')
+  select case when d ->> 'plan' in ('starter', 'growth', 'pro') and public.cc_is_date(d ->> 'paidUntil')
               and (d ->> 'paidUntil')::date >= current_date
          then d ->> 'plan' else 'free' end
 $$;
@@ -617,6 +625,47 @@ begin
   return null;
 end $$;
 
+-- Deleted records, so staff screens that only download changes also learn
+-- what was removed. Kept for 30 days; a screen that hasn't synced for longer
+-- downloads everything again.
+create table if not exists public.record_deletions (
+  center_id uuid not null references public.centers (id) on delete cascade,
+  collection text not null,
+  id text not null,
+  deleted_at timestamptz not null default now(),
+  primary key (center_id, collection, id)
+);
+create index if not exists record_deletions_time_idx on public.record_deletions (center_id, deleted_at);
+alter table public.record_deletions enable row level security;
+revoke all on public.record_deletions from public, anon, authenticated;
+grant select on public.record_deletions to authenticated;
+drop policy if exists "staff read deletions" on public.record_deletions;
+create policy "staff read deletions" on public.record_deletions for select to authenticated
+  using (center_id = public.cc_staff_center());
+
+create or replace function public.cc_records_deleted() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'DELETE' then
+    -- Not when the whole center is being deleted.
+    if exists (select 1 from public.centers c where c.id = old.center_id) then
+      insert into public.record_deletions (center_id, collection, id) values (old.center_id, old.collection, old.id)
+        on conflict (center_id, collection, id) do update set deleted_at = now();
+      if random() < 0.01 then
+        delete from public.record_deletions where center_id = old.center_id and deleted_at < now() - interval '30 days';
+      end if;
+    end if;
+    return old;
+  end if;
+  -- Added again with the same id: it isn't deleted any more.
+  delete from public.record_deletions where center_id = new.center_id and collection = new.collection and id = new.id;
+  return new;
+end $$;
+
+drop trigger if exists cc_records_deleted on public.records;
+create trigger cc_records_deleted after insert or delete on public.records
+  for each row execute function public.cc_records_deleted();
+
 drop trigger if exists cc_records_revoke on public.records;
 create trigger cc_records_revoke after update or delete on public.records
   for each row execute function public.cc_records_revoke();
@@ -632,7 +681,7 @@ declare
 begin
   if not coalesce((public.cc_text(d, 'name', 200) and length(trim(d ->> 'name')) > 0
       and public.cc_text(d, 'address', 500) and public.cc_text(d, 'phone', 40)
-      and d ->> 'plan' in ('free', 'starter', 'growth')
+      and d ->> 'plan' in ('free', 'starter', 'growth', 'pro')
       and d ->> 'defaultLang' in ('en', 'ar')
       and public.cc_text(d, 'receiptFooter', 500)
       and jsonb_typeof(d -> 'nextReceiptNo') = 'number'), false) then
@@ -712,6 +761,12 @@ create trigger cc_check_signup before insert on auth.users
 -- Called after every sign-in. Returns the caller's membership, creating it
 -- the first time: a new center for someone who signed up with a center name,
 -- otherwise the invitation that matches their (confirmed) email.
+-- The database's clock, for staff screens that download only what changed.
+create or replace function public.cc_now() returns timestamptz
+language sql stable set search_path = '' as $$ select now() $$;
+revoke all on function public.cc_now() from public, anon;
+grant execute on function public.cc_now() to authenticated;
+
 create or replace function public.cc_claim()
 returns table (center_id uuid, kind text, record_id text)
 language plpgsql security definer set search_path = '' as $$
@@ -943,7 +998,7 @@ begin
   if not exists (select 1 from public.platform p where p.id = 1 and p.data -> 'instapay' ->> 'enabled' = 'true') then
     raise exception 'CC_INVALID: subscription payments are not available';
   end if;
-  if p_plan is null or p_plan not in ('starter', 'growth') or p_months is null or p_months not in (1, 3, 6, 12) then
+  if p_plan is null or p_plan not in ('starter', 'growth', 'pro') or p_months is null or p_months not in (1, 3, 6, 12) then
     raise exception 'CC_INVALID: plan';
   end if;
   if ref !~ '^[A-Z0-9-]{4,40}$' then raise exception 'CC_INVALID: reference'; end if;
@@ -1045,7 +1100,7 @@ create or replace function public.cc_set_plan(p_center uuid, p_plan text, p_paid
 language plpgsql security definer set search_path = '' as $$
 begin
   if not public.cc_is_admin() then raise exception 'CC_FORBIDDEN: ClassCollect admins only'; end if;
-  if p_plan is null or p_plan not in ('free', 'starter', 'growth') then raise exception 'CC_INVALID: plan'; end if;
+  if p_plan is null or p_plan not in ('free', 'starter', 'growth', 'pro') then raise exception 'CC_INVALID: plan'; end if;
   if p_plan <> 'free' and (p_paid_until is null or p_paid_until > current_date + 3660) then
     raise exception 'CC_INVALID: date';
   end if;

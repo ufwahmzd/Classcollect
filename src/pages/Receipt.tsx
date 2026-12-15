@@ -5,6 +5,7 @@ import { useI18n } from "../lib/i18n";
 import { round2 } from "../lib/logic";
 import { LangButton } from "../components/Layout";
 import { METHOD_LABEL } from "../components/dialogs";
+import { byId } from "../lib/lookup";
 
 /** Printable receipt. "Print / Save as PDF" uses the browser's print dialog, which shapes Arabic correctly. */
 export default function ReceiptPage() {
@@ -14,15 +15,15 @@ export default function ReceiptPage() {
   const nav = useNavigate();
   const { t, money, date, lang } = useI18n();
 
-  const p = db.payments.find((x) => x.id === id);
-  const e = p && db.enrollments.find((x) => x.id === p.enrollmentId);
-  const s = e && db.students.find((x) => x.id === e.studentId);
+  const p = byId(db.payments, id);
+  const e = p && byId(db.enrollments, p.enrollmentId);
+  const s = e && byId(db.students, e.studentId);
   // Students may only open their own receipts.
   const allowed = user?.kind === "staff" || (user?.kind === "student" && s?.id === user.studentId);
   if (!p || !e || !s || !allowed) return <div className="p-10 text-center">{t("Receipt not found.")}</div>;
 
-  const g = db.groups.find((x) => x.id === e.groupId);
-  const c = db.courses.find((x) => x.id === g?.courseId);
+  const g = byId(db.groups, e.groupId);
+  const c = byId(db.courses, g?.courseId);
   const paidToDate = round2(db.payments.filter((x) => x.enrollmentId === e.id && (x.date < p.date || (x.date === p.date && x.receiptNo <= p.receiptNo))).reduce((sum, x) => sum + x.amount, 0));
   const remaining = round2(Math.max(0, e.agreedPrice - paidToDate));
 

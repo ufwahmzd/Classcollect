@@ -11,6 +11,7 @@ import { useUser } from "../lib/store";
 import { BarChart } from "../components/bits";
 import { PaymentDialog, StudentDialog, METHOD_LABEL } from "../components/dialogs";
 import { KIND_ICON, KIND_TONE } from "../components/Materials";
+import { byId } from "../lib/lookup";
 
 export default function Dashboard() {
   const db = useDb();
@@ -19,7 +20,7 @@ export default function Dashboard() {
   const [payOpen, setPayOpen] = useState(false);
   const T = today();
   const user = useUser();
-  const me = user?.kind === "staff" ? db.staff.find((s) => s.id === user.staffId) : undefined;
+  const me = user?.kind === "staff" ? byId(db.staff, user.staffId) : undefined;
 
   const stats = useMemo(() => {
     const active = db.students.filter((s) => s.status === "active").length;
@@ -58,8 +59,8 @@ export default function Dashboard() {
 
   const recent = useMemo(
     () => [...db.payments].sort((a, b) => b.date.localeCompare(a.date) || b.receiptNo - a.receiptNo).slice(0, 6).map((p) => {
-      const e = db.enrollments.find((x) => x.id === p.enrollmentId)!;
-      return { p, s: db.students.find((s) => s.id === e.studentId)!, info: enrollmentInfo(db, e) };
+      const e = byId(db.enrollments, p.enrollmentId)!;
+      return { p, s: byId(db.students, e.studentId)!, info: enrollmentInfo(db, e) };
     }),
     [db],
   );
@@ -139,8 +140,8 @@ export default function Dashboard() {
           {latest.length ? (
             <ul>
               {latest.map((m) => {
-                const c = db.courses.find((x) => x.id === m.courseId);
-                const author = db.instructors.find((x) => x.id === m.instructorId)?.name;
+                const c = byId(db.courses, m.courseId);
+                const author = byId(db.instructors, m.instructorId)?.name;
                 const answers = db.submissions.filter((x) => x.materialId === m.id).length;
                 return (
                   <li key={m.id} className="flex items-center gap-3 border-b border-slate-100 px-5 py-3 last:border-0 dark:border-slate-800">

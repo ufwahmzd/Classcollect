@@ -6,6 +6,7 @@
 // page always open the demo, real accounts always use Supabase.
 
 import { useSyncExternalStore } from "react";
+import { produce, setAutoFreeze } from "immer";
 import type { AttendanceMark, Billing, CheckInResult, Db, FileRef, InstaPaySettings, Material, PaidPlan, PlanId, Platform, QrState, ReportSummary, Session, Spot, Submission, SubscriptionRequest, User } from "./types";
 import { DB_VERSION, demoMaterials, demoTeaching, emptyDb, seedDb } from "./seed";
 import { demoFiles, downloadBlob, fileProblem, fileType, safeName, toRef } from "./files";
@@ -14,6 +15,10 @@ import { hashPassword } from "./hash";
 import * as cloud from "./cloud";
 import { canWrite, roleOf } from "./roles";
 import { activeStudents, cleanReference, instructorGroups, newId, paidForEnrollment, pendingInstaPay, PLANS, round2, studentLimit, subscriptionPeriod } from "./logic";
+import { byId } from "./lookup";
+
+// Screens never edit the store's data in place; skip the cost of freezing it.
+setAutoFreeze(false);
 
 export type Mode = "demo" | "cloud";
 
@@ -94,7 +99,7 @@ function migrate(d: Db): Db {
   // Course material arrived later still.
   if (!d.materials) {
     Object.assign(d, demoMaterials(today(), d.enrollments));
-    const mona = d.instructors.find((i) => i.id === "ins_mona");
+    const mona = byId(d.instructors, "ins_mona");
     if (mona) Object.assign(mona, { email: DEMO_ACCOUNTS.instructor.email, portal: "active", portalPassword: hashPassword(DEMO_ACCOUNTS.instructor.password) });
   }
   // Instructor tools (tests, clock-ins, reports) arrived later still.
@@ -104,7 +109,7 @@ function migrate(d: Db): Db {
     d.submissions.push(...extra.submissions);
     d.shifts = extra.shifts;
     d.reports = [];
-    const g = d.groups.find((x) => x.id === "grp_icdlB");
+    const g = byId(d.groups, "grp_icdlB");
     if (g?.instructorId === "ins_omar") g.instructorId = "ins_mona";
   }
   // Paid plans got an end date when subscriptions arrived.
@@ -256,8 +261,9 @@ export function usePlatform(): Platform | null {
  */
 export function mutate(fn: (draft: Db) => void): boolean {
   const prev = state.db;
-  const draft = structuredClone(prev);
-  fn(draft);
+  // Only what fn changes is copied, so a big center's other records keep
+  // their identity (cloud.diff and the lookups in lookup.ts rely on it).
+  const draft = produce(prev, (d) => { fn(d as Db); });
   // The plan's limit on active students (the database checks it too).
   if (state.user?.kind === "staff") {
     const after = activeStudents(draft);
@@ -359,7 +365,7 @@ async function flush() {
         pending.shift();
         set({ saving: pending.length, offline: false, syncError: cloud.describeError(e) });
         // The screen showed a change that didn't reach the server: load the truth.
-        await reload().catch(() => undefined);
+        await reload(false, true).catch(() => undefined);
       }
     }
   } finally {
@@ -375,16 +381,32 @@ if (typeof window !== "undefined") {
   });
 }
 
-/** Re-read the signed-in user's center from Supabase. */
-async function reload(background = false): Promise<boolean> {
+/** How far the staff screen's copy has caught up (see cloud.loadChanges). */
+let syncMark: cloud.SyncMark | null = null;
+
+/**
+ * Re-read the signed-in user's center from Supabase. Staff screens download
+ * the whole center once, then only what changed; `full` downloads it all
+ * again (after a save the server refused, to show the truth).
+ */
+async function reload(background = false, full = false): Promise<boolean> {
   const startedAt = edits;
   const access = await cloud.claim();
   const admin = await cloud.isAdmin();
   if (!access && !admin) {
+    syncMark = null;
     await endCloudSession(null);
     return false;
   }
-  const db = access ? await cloud.loadDb(access) : emptyDb();
+  let db = emptyDb();
+  let mark: cloud.SyncMark | null = null;
+  if (access) {
+    const sameScreen = !full && syncMark && access.user.kind === "staff" && syncMark.centerId === access.centerId
+      && state.user?.kind === "staff" && state.user.staffId === access.user.staffId;
+    const fresh = (sameScreen ? await cloud.loadChanges(state.db, syncMark!) : null) ?? await cloud.loadAll(access);
+    db = fresh.db;
+    mark = fresh.mark;
+  }
   const user: User = access ? access.user : { kind: "platform" };
   const role = roleOf(db, user);
   const billing = role === "owner" || role === "admin" ? await cloud.billing() : null;
@@ -392,11 +414,13 @@ async function reload(background = false): Promise<boolean> {
   // Ignore the result if the user signed out meanwhile.
   if (state.mode !== "cloud") return false;
   if (background && (edits !== startedAt || state.saving > 0)) return false;
+  syncMark = mark;
   set({ db, user, billing, platform });
   return true;
 }
 
 async function endCloudSession(message: string | null) {
+  syncMark = null;
   await cloud.signOut().catch(() => undefined);
   pending.length = 0;
   set({ mode: null, db: emptyDb(), user: null, saving: 0, offline: false, syncError: message, billing: null, platform: null });
@@ -775,7 +799,7 @@ export async function saveMaterialPost(m: Material, add: File[]): Promise<string
   if (u?.kind !== "instructor") return OOPS;
   const bad = filesProblem(add, m.files.length);
   if (bad) return bad;
-  const before = state.db.materials.find((x) => x.id === m.id);
+  const before = byId(state.db.materials, m.id);
   const removed = (before?.files ?? []).filter((f) => !m.files.some((k) => k.path === f.path)).map((f) => f.path);
   const folder = state.mode === "cloud" ? cloud.materialFolder(m.id) : `demo/${m.id}/`;
   let added: FileRef[] = [];
@@ -804,7 +828,7 @@ export async function saveMaterialPost(m: Material, add: File[]): Promise<string
 /** Remove a post, its files and the answers handed in (instructor, or an owner/admin). */
 export async function deleteMaterialPost(id: string): Promise<string | null> {
   const db = state.db;
-  const m = db.materials.find((x) => x.id === id);
+  const m = byId(db.materials, id);
   if (!m) return null;
   const answers = db.submissions.filter((x) => x.materialId === id);
   const paths = [...m.files, ...answers.flatMap((a) => a.files)].map((f) => f.path);
@@ -832,8 +856,8 @@ export async function deleteMaterialPost(id: string): Promise<string | null> {
 /** An instructor grades an answer. */
 export async function gradeAnswer(id: string, score: number | null, feedback: string): Promise<string | null> {
   if (state.user?.kind !== "instructor") return OOPS;
-  const sub = state.db.submissions.find((x) => x.id === id);
-  const mat = state.db.materials.find((x) => x.id === sub?.materialId);
+  const sub = byId(state.db.submissions, id);
+  const mat = byId(state.db.materials, sub?.materialId);
   if (!sub || !mat) return OOPS;
   if (score !== null && (!(score >= 0) || score > (mat.maxScore ?? 0))) return "Enter a score between 0 and the maximum.";
   try {
@@ -842,7 +866,7 @@ export async function gradeAnswer(id: string, score: number | null, feedback: st
       await reload();
     } else {
       mutate((d) => {
-        const x = d.submissions.find((y) => y.id === id)!;
+        const x = byId(d.submissions, id)!;
         delete x.score;
         if (score !== null) x.score = score;
         x.feedback = feedback.trim().slice(0, 2000);
@@ -906,14 +930,14 @@ export async function clock(pIn: boolean): Promise<string | null> {
     if (pIn) {
       if (open && now.getTime() - Date.parse(open.start) <= 16 * 3600000) return "You're already clocked in. Your screen has been refreshed.";
       mutate((d) => {
-        const o = open && d.shifts.find((s) => s.id === open.id);
+        const o = open && byId(d.shifts, open.id);
         if (o) { o.end = new Date(Date.parse(o.start) + 16 * 3600000).toISOString(); o.note = "Closed automatically after 16 hours"; }
         d.shifts.push({ id: newId("sft"), instructorId: u.instructorId, start: now.toISOString(), end: null });
       });
     } else {
       if (!open) return "You aren't clocked in. Your screen has been refreshed.";
       if (now.getTime() - Date.parse(open.start) > 24 * 3600000) return "This shift is longer than 24 hours. Ask your center to correct it.";
-      mutate((d) => { d.shifts.find((s) => s.id === open.id)!.end = now.toISOString(); });
+      mutate((d) => { byId(d.shifts, open.id)!.end = now.toISOString(); });
     }
     return null;
   } catch (e) {
@@ -967,7 +991,7 @@ export async function saveStudentReport(p: { studentId: string; month: string; c
     const id = `rep_${u.instructorId}_${p.studentId}_${p.month}`;
     const now = new Date().toISOString();
     mutate((d) => {
-      const old = d.reports.find((r) => r.id === id);
+      const old = byId(d.reports, id);
       d.reports = d.reports.filter((r) => r.id !== id);
       d.reports.push({ id, studentId: p.studentId, instructorId: u.instructorId, month: p.month, comment, published: p.published,
         summary: p.summary, createdAt: old?.createdAt ?? now, updatedAt: now });
@@ -989,11 +1013,11 @@ export function dismissSyncError() {
 subscribe(() => {
   const u = state.user;
   if (state.mode === "demo" && u?.kind === "student") {
-    const s = state.db.students.find((x) => x.id === u.studentId);
+    const s = byId(state.db.students, u.studentId);
     if (!s || s.portal !== "active") signOut();
   }
   if (state.mode === "demo" && u?.kind === "instructor") {
-    const i = state.db.instructors.find((x) => x.id === u.instructorId);
+    const i = byId(state.db.instructors, u.instructorId);
     if (!i || i.portal !== "active") signOut();
   }
 });
@@ -1042,14 +1066,14 @@ function demoQrState(q: DemoQr): QrState {
     openedAt: new Date(q.openedAt).toISOString(), closed: !qrLive(q, t),
     code: qrLive(q, t) ? qrCode(q.secret, qrWindow(t)) : null,
     changesAt: (qrWindow(t) + 1) * QR_STEP, now: t,
-    marks: state.db.sessions.find((s) => s.id === q.sessionId)?.marks ?? {},
+    marks: byId(state.db.sessions, q.sessionId)?.marks ?? {},
   };
 }
 
 /** Save attendance marks in the demo whoever is signed in (the database does this for real accounts). */
 function demoSetMarks(sessionId: string, fn: (s: Session) => void) {
   const draft = structuredClone(state.db);
-  const s = draft.sessions.find((x) => x.id === sessionId);
+  const s = byId(draft.sessions, sessionId);
   if (!s) return;
   fn(s);
   set({ db: draft });
@@ -1150,7 +1174,7 @@ export async function checkInWithCode(raw: string, spot?: Spot): Promise<CheckIn
       demoAttempts.push(t);
       return { ok: false, reason: "wrong" };
     }
-    const cur = state.db.sessions.find((s) => s.id === q.sessionId)?.marks[u.studentId];
+    const cur = byId(state.db.sessions, q.sessionId)?.marks[u.studentId];
     if (cur === "present" || cur === "late") return { ok: true, already: true, mark: cur, groupId: q.groupId, date: q.date };
     if (q.place) {
       if (!spot) return { ok: false, reason: "need_location" };

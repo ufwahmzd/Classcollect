@@ -4,6 +4,7 @@
 // before it is sent.
 
 import type { Db, Role, User } from "./types";
+import { byId } from "./lookup";
 
 export type Collection = Exclude<keyof Db, "version" | "center">;
 export type Op = "insert" | "update" | "delete";
@@ -36,5 +37,5 @@ export function canSee(role: Role | undefined, path: string): boolean {
 }
 
 export function roleOf(db: Db, user: User | null): Role | undefined {
-  return user?.kind === "staff" ? db.staff.find((s) => s.id === user.staffId)?.role : undefined;
+  return user?.kind === "staff" ? byId(db.staff, user.staffId)?.role : undefined;
 }

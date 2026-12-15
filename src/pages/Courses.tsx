@@ -7,6 +7,7 @@ import { groupEnrollments } from "../lib/logic";
 import { today } from "../lib/dates";
 import { PageHeader, Empty, Badge } from "../components/ui";
 import { CourseDialog } from "../components/dialogs";
+import { byId } from "../lib/lookup";
 
 export default function Courses() {
   const db = useDb();
@@ -23,7 +24,7 @@ export default function Courses() {
           const groups = db.groups.filter((g) => g.courseId === c.id);
           const running = groups.filter((g) => g.startDate <= T && g.endDate >= T).length;
           const students = groups.reduce((s, g) => s + groupEnrollments(db, g.id).length, 0);
-          const ins = db.instructors.find((i) => i.id === c.instructorId);
+          const ins = byId(db.instructors, c.instructorId);
           const posts = db.materials.filter((m) => m.courseId === c.id);
           const tasks = posts.filter((m) => m.kind === "assignment").length;
           return (

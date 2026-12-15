@@ -8,6 +8,7 @@ import { upcomingClasses } from "../lib/logic";
 import { today } from "../lib/dates";
 import type { AttendanceMark, CheckInResult, Group, QrState, Spot } from "../lib/types";
 import { Badge, Modal } from "./ui";
+import { byId } from "../lib/lookup";
 
 /** The link a QR holds: it opens the student portal and checks the student in. */
 export function checkInLink(code: string) {
@@ -79,7 +80,7 @@ export function TeacherAttendance({ groups }: { groups: Group[] }) {
     if (typeof r === "string") setError(r);
     else setQr(r);
   };
-  const courseOf = (g: Group) => db.courses.find((c) => c.id === g.courseId)?.name ?? "";
+  const courseOf = (g: Group) => byId(db.courses, g.courseId)?.name ?? "";
   const others = running.filter((g) => !todays.some((c) => c.groupId === g.id));
 
   return (
@@ -179,11 +180,11 @@ function QrScreen({ initial, onClose }: { initial: QrState; onClose: () => void 
     QRCode.toDataURL(checkInLink(qr.code), { margin: 1, width: 640, errorCorrectionLevel: "M" }).then(setImg, () => setImg(""));
   }, [qr.code]);
 
-  const group = db.groups.find((g) => g.id === qr.groupId);
-  const course = db.courses.find((c) => c.id === group?.courseId);
+  const group = byId(db.groups, qr.groupId);
+  const course = byId(db.courses, group?.courseId);
   const students = db.enrollments
     .filter((e) => e.groupId === qr.groupId && e.status === "active")
-    .map((e) => ({ id: e.studentId, name: db.students.find((s) => s.id === e.studentId)?.name ?? "" }))
+    .map((e) => ({ id: e.studentId, name: byId(db.students, e.studentId)?.name ?? "" }))
     .sort((a, b) => {
       const rank = (id: string) => (qr.marks[id] === "present" || qr.marks[id] === "late" ? 0 : 1);
       return rank(a.id) - rank(b.id) || a.name.localeCompare(b.name);
@@ -374,8 +375,8 @@ function CheckInDialog({ code, onClose }: { code?: string; onClose: () => void }
     found.current = undefined; spot.current = null; // the student may have moved: find them again
   };
   const ok = result?.ok ? result : null;
-  const g = ok ? db.groups.find((x) => x.id === ok.groupId) : undefined;
-  const courseName = g ? db.courses.find((c) => c.id === g.courseId)?.name : "";
+  const g = ok ? byId(db.groups, ok.groupId) : undefined;
+  const courseName = g ? byId(db.courses, g.courseId)?.name : "";
   const reason = result && !result.ok ? result.reason : null;
 
   return (

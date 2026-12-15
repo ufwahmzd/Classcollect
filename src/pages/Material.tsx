@@ -9,6 +9,7 @@ import { canWrite, roleOf } from "../lib/roles";
 import type { Material } from "../lib/types";
 import { Empty, PageHeader, StatCard, confirmDialog } from "../components/ui";
 import { MaterialFilters, PostCard, useScopeLabel, type KindFilter } from "../components/Materials";
+import { byId } from "../lib/lookup";
 
 /** Every course's material and assignments in one place (staff, read-only). */
 export default function MaterialPage() {
@@ -51,8 +52,8 @@ export default function MaterialPage() {
           <p className="text-sm text-slate-500">{t("The course's instructor posts material and assignments from their instructor account. Students see them once they've paid.")}</p>
           {err && <p className="text-sm text-red-600">{t(err)}</p>}
           {posts.map((m) => {
-            const c = db.courses.find((x) => x.id === m.courseId);
-            const author = db.instructors.find((i) => i.id === m.instructorId)?.name ?? "—";
+            const c = byId(db.courses, m.courseId);
+            const author = byId(db.instructors, m.instructorId)?.name ?? "—";
             const answers = db.submissions.filter((s) => s.materialId === m.id);
             const graded = answers.filter((a) => a.gradedAt).length;
             return (

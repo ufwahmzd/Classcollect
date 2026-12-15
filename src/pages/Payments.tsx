@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus, Printer, Trash2 } from "lucide-react";
 import { mutate, useDb } from "../lib/store";
@@ -7,10 +7,11 @@ import { enrollmentInfo, round2 } from "../lib/logic";
 import { addMonths, today } from "../lib/dates";
 import { downloadCsv } from "../lib/csv";
 import type { PaymentMethod } from "../lib/types";
-import { PageHeader, Tabs, Empty, SearchInput, confirmDialog } from "../components/ui";
+import { PageHeader, Tabs, Empty, SearchInput, confirmDialog, useShowMore } from "../components/ui";
 import { ActiveBadge } from "../components/bits";
 import { PaymentDialog, METHOD_LABEL } from "../components/dialogs";
 import { InstaPayReview } from "../components/InstaPay";
+import { byId } from "../lib/lookup";
 
 export default function Payments() {
   const db = useDb();
@@ -22,26 +23,29 @@ export default function Payments() {
   const [method, setMethod] = useState<"" | PaymentMethod>("");
   const [pay, setPay] = useState<{ studentId?: string; enrollmentId?: string } | null>(null);
 
+  const query = useDeferredValue(q);
   const history = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = query.trim().toLowerCase();
     return db.payments
       .filter((p) => (!from || p.date >= from) && (!to || p.date <= to) && (!method || p.method === method))
       .map((p) => {
-        const e = db.enrollments.find((x) => x.id === p.enrollmentId)!;
-        return { p, s: db.students.find((x) => x.id === e.studentId)!, info: enrollmentInfo(db, e) };
+        const e = byId(db.enrollments, p.enrollmentId)!;
+        return { p, s: byId(db.students, e.studentId)!, info: enrollmentInfo(db, e) };
       })
       .filter(({ s }) => !needle || `${s.name} ${s.phone}`.toLowerCase().includes(needle))
       .sort((a, b) => b.p.date.localeCompare(a.p.date) || b.p.receiptNo - a.p.receiptNo);
-  }, [db, from, to, q, method]);
+  }, [db, from, to, query, method]);
 
   const outstanding = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = query.trim().toLowerCase();
     return db.enrollments
       .filter((e) => e.status !== "withdrawn")
-      .map((e) => ({ e, info: enrollmentInfo(db, e), s: db.students.find((x) => x.id === e.studentId)! }))
+      .map((e) => ({ e, info: enrollmentInfo(db, e), s: byId(db.students, e.studentId)! }))
       .filter(({ info, s }) => info.balance > 0 && (!needle || `${s.name} ${s.phone}`.toLowerCase().includes(needle)))
       .sort((a, b) => b.info.balance - a.info.balance);
-  }, [db, q]);
+  }, [db, query]);
+  const [historyShown, moreHistory] = useShowMore(history, [tab, query, from, to, method]);
+  const [outShown, moreOut] = useShowMore(outstanding, [tab, query]);
 
   const total = round2(history.reduce((s, x) => s + x.p.amount, 0));
   const totalOut = round2(outstanding.reduce((s, x) => s + x.info.balance, 0));
@@ -91,7 +95,7 @@ export default function Payments() {
             <table className="table">
               <thead><tr><th>{t("Receipt")}</th><th>{t("Date")}</th><th>{t("Student")}</th><th>{t("Course / group")}</th><th>{t("Method")}</th><th className="num">{t("Amount")}</th><th /></tr></thead>
               <tbody>
-                {history.map(({ p, s, info }) => (
+                {historyShown.map(({ p, s, info }) => (
                   <tr key={p.id}>
                     <td className="tabular-nums">#{p.receiptNo}</td>
                     <td className="whitespace-nowrap">{date(p.date)}</td>
@@ -108,13 +112,14 @@ export default function Payments() {
               </tbody>
             </table>
             {!history.length && <Empty>{t("No payments in this period.")}</Empty>}
+            {moreHistory}
           </div>
         ) : (
           <div className="table-wrap">
             <table className="table">
               <thead><tr><th>{t("Student")}</th><th>{t("Course / group")}</th><th>{t("Status")}</th><th className="num">{t("Agreed price")}</th><th className="num">{t("Paid")}</th><th className="num">{t("Balance")}</th><th /></tr></thead>
               <tbody>
-                {outstanding.map(({ e, s, info }) => (
+                {outShown.map(({ e, s, info }) => (
                   <tr key={e.id}>
                     <td><Link to={`/students/${s.id}`} className="font-medium hover:text-brand-600">{s.name}</Link><div className="text-xs text-slate-500" dir="ltr" style={{ textAlign: "start" }}>{s.phone}</div></td>
                     <td className="text-slate-600 dark:text-slate-400">{info.courseName} — {info.groupName}</td>
@@ -128,6 +133,7 @@ export default function Payments() {
               </tbody>
             </table>
             {!outstanding.length && <Empty>{t("No outstanding balances.")}</Empty>}
+            {moreOut}
           </div>
         )}
         <div className="flex justify-between border-t border-slate-100 px-4 py-3 text-sm dark:border-slate-800">
