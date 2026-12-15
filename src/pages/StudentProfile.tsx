@@ -9,6 +9,7 @@ import { ActiveBadge, InstallmentBadge } from "../components/bits";
 import { ReportList } from "../components/Reports";
 import { canWrite, roleOf } from "../lib/roles";
 import { EnrollDialog, InstallmentPlanDialog, PaymentDialog, StudentDialog, METHOD_LABEL } from "../components/dialogs";
+import { byId } from "../lib/lookup";
 
 type Tab = "enrollments" | "payments" | "installments" | "attendance" | "reports";
 
@@ -33,7 +34,7 @@ export default function StudentProfile() {
   const [plan, setPlan] = useState<string | null>(null);
   const [invite, setInvite] = useState(false);
 
-  const s = db.students.find((x) => x.id === id);
+  const s = byId(db.students, id);
   const enrolls = useMemo(() => (s ? studentEnrollments(db, s.id) : []), [db, s]);
   const totals = s ? studentTotals(db, s.id) : { fees: 0, paid: 0, balance: 0 };
   const att = s ? attendanceFor(db, s.id) : null;
@@ -47,7 +48,7 @@ export default function StudentProfile() {
   const removeEnrollment = (eid: string) => {
     if (db.payments.some((p) => p.enrollmentId === eid)) {
       if (confirmDialog(t("This enrollment has payments, so it can't be deleted. Mark it as withdrawn instead?"))) {
-        mutate((d) => { d.enrollments.find((e) => e.id === eid)!.status = "withdrawn"; });
+        mutate((d) => { byId(d.enrollments, eid)!.status = "withdrawn"; });
       }
       return;
     }
@@ -178,8 +179,8 @@ export default function StudentProfile() {
               <thead><tr><th>{t("Date")}</th><th>{t("Course / group")}</th><th>{t("Status")}</th></tr></thead>
               <tbody>
                 {sessions.map((ses) => {
-                  const g = db.groups.find((x) => x.id === ses.groupId);
-                  const c = db.courses.find((x) => x.id === g?.courseId);
+                  const g = byId(db.groups, ses.groupId);
+                  const c = byId(db.courses, g?.courseId);
                   const m = ses.marks[s.id];
                   return (
                     <tr key={ses.id}>
@@ -216,7 +217,7 @@ function PortalCard({ studentId, onInvite }: { studentId: string; onInvite: () =
   const db = useDb();
   const { mode } = useAppState();
   const { t } = useI18n();
-  const s = db.students.find((x) => x.id === studentId)!;
+  const s = byId(db.students, studentId)!;
   const [copied, setCopied] = useState(false);
   const link = signupLink(s.email);
   const message = t("Hi {name}, {center} has invited you to the ClassCollect student portal to see your courses, payments and attendance. Set up your account here: {link}", { name: s.name.split(" ")[0], center: db.center.name, link });
@@ -225,7 +226,7 @@ function PortalCard({ studentId, onInvite }: { studentId: string; onInvite: () =
   const revoke = () => {
     if (!confirmDialog(t("Revoke portal access for {name}? They will be signed out right away.", { name: s.name }))) return;
     mutate((d) => {
-      const x = d.students.find((y) => y.id === s.id)!;
+      const x = byId(d.students, s.id)!;
       x.portal = "none";
       delete x.portalPassword;
     });
@@ -274,7 +275,7 @@ function PortalCard({ studentId, onInvite }: { studentId: string; onInvite: () =
 function InviteDialog({ studentId, onClose }: { studentId: string; onClose: () => void }) {
   const db = useDb();
   const { t } = useI18n();
-  const s = db.students.find((x) => x.id === studentId)!;
+  const s = byId(db.students, studentId)!;
   const [email, setEmail] = useState(s.email);
   const [err, setErr] = useState("");
 
@@ -284,7 +285,7 @@ function InviteDialog({ studentId, onClose }: { studentId: string; onClose: () =
     if (db.students.some((x) => x.id !== s.id && x.email.trim().toLowerCase() === e.toLowerCase()))
       return setErr(t("Another student already uses this email."));
     mutate((d) => {
-      const x = d.students.find((y) => y.id === s.id)!;
+      const x = byId(d.students, s.id)!;
       x.email = e;
       x.portal = "invited";
     });

@@ -7,6 +7,7 @@ import { enrollmentInfo, installmentsForEnrollment, newId, pendingInstaPay, roun
 import { today } from "../lib/dates";
 import type { PaymentRequest } from "../lib/types";
 import { Badge, Field, Modal } from "./ui";
+import { byId } from "../lib/lookup";
 
 // InstaPay has no public API for businesses to confirm transfers, so payments
 // work in two steps: the student sends money in their InstaPay app and
@@ -56,7 +57,7 @@ export function PayWithInstaPay({ studentId, onClose }: { studentId: string; onC
   const { t, money } = useI18n();
   const ip = db.center.instapay!;
   const options = useMemo(() => payableEnrollments(db, studentId), [db, studentId]);
-  const student = db.students.find((s) => s.id === studentId);
+  const student = byId(db.students, studentId);
   const [eid, setEid] = useState(options[0]?.e.id ?? "");
   const sel = options.find((o) => o.e.id === eid);
   const [amount, setAmount] = useState(String(options[0]?.suggested ?? ""));
@@ -158,9 +159,9 @@ export function MyInstaPayPayments({ studentId }: { studentId: string }) {
       <h3 className="mb-2 font-semibold">{t("InstaPay payments")}</h3>
       <ul className="divide-y divide-slate-100 dark:divide-slate-800">
         {list.map((r) => {
-          const e = db.enrollments.find((x) => x.id === r.enrollmentId);
+          const e = byId(db.enrollments, r.enrollmentId);
           const info = e ? enrollmentInfo(db, e) : null;
-          const p = r.paymentId ? db.payments.find((x) => x.id === r.paymentId) : undefined;
+          const p = r.paymentId ? byId(db.payments, r.paymentId) : undefined;
           return (
             <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 text-sm">
               <span className="font-semibold">{money(r.amount)}</span>
@@ -208,8 +209,8 @@ export function InstaPayReview() {
           <thead><tr><th>{t("Student")}</th><th>{t("Course")}</th><th>{t("Date sent")}</th><th>{t("Sent from")}</th><th>{t("Transaction reference")}</th><th className="num">{t("Amount")}</th><th /></tr></thead>
           <tbody>
             {pending.map((r) => {
-              const s = db.students.find((x) => x.id === r.studentId);
-              const e = db.enrollments.find((x) => x.id === r.enrollmentId);
+              const s = byId(db.students, r.studentId);
+              const e = byId(db.enrollments, r.enrollmentId);
               const info = e ? enrollmentInfo(db, e) : null;
               return (
                 <tr key={r.id}>
@@ -240,8 +241,8 @@ export function InstaPayReview() {
 function ApproveDialog({ r, onClose }: { r: PaymentRequest; onClose: () => void }) {
   const db = useDb();
   const { t, money, date } = useI18n();
-  const s = db.students.find((x) => x.id === r.studentId);
-  const e = db.enrollments.find((x) => x.id === r.enrollmentId);
+  const s = byId(db.students, r.studentId);
+  const e = byId(db.enrollments, r.enrollmentId);
   const balance = e ? enrollmentInfo(db, e).balance : 0;
   const tooMuch = r.amount > balance + 0.005;
   const [done, setDone] = useState<string | null>(null);
@@ -251,7 +252,7 @@ function ApproveDialog({ r, onClose }: { r: PaymentRequest; onClose: () => void 
     mutate((d) => {
       paymentId = newId("pay");
       d.payments.push({ id: paymentId, receiptNo: d.center.nextReceiptNo++, enrollmentId: r.enrollmentId, amount: r.amount, date: r.paidAt, method: "instapay", notes: `InstaPay ${r.reference}` });
-      const x = d.paymentRequests.find((y) => y.id === r.id)!;
+      const x = byId(d.paymentRequests, r.id)!;
       x.status = "approved";
       x.paymentId = paymentId;
       x.reviewedAt = new Date().toISOString();
@@ -259,8 +260,8 @@ function ApproveDialog({ r, onClose }: { r: PaymentRequest; onClose: () => void 
     setDone(paymentId);
   };
 
-  const receipt = done ? db.payments.find((p) => p.id === done) : undefined;
-  const current = db.paymentRequests.find((x) => x.id === r.id);
+  const receipt = done ? byId(db.payments, done) : undefined;
+  const current = byId(db.paymentRequests, r.id);
   if (!done && current?.status !== "pending") {
     return <Modal open onClose={onClose} title={t("Approve InstaPay payment")} footer={<button className="btn-primary" onClick={onClose}>{t("Close")}</button>}>
       <p className="text-sm">{t("This payment was already reviewed. Your screen has been refreshed.")}</p>
@@ -295,7 +296,7 @@ function RejectDialog({ r, onClose }: { r: PaymentRequest; onClose: () => void }
   const [note, setNote] = useState("");
   const reject = () => {
     mutate((d) => {
-      const x = d.paymentRequests.find((y) => y.id === r.id)!;
+      const x = byId(d.paymentRequests, r.id)!;
       x.status = "rejected";
       x.reviewedAt = new Date().toISOString();
       x.note = note.trim().slice(0, 300) || undefined;

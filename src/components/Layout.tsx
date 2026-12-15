@@ -12,6 +12,7 @@ import { Logo } from "./Logo";
 import { canSee } from "../lib/roles";
 import { InstallButton } from "./Install";
 import { CommandMenu, shortcutLabel, useCommandShortcut, type CommandItem } from "./CommandMenu";
+import { byId } from "../lib/lookup";
 
 // Teaching comes first: the center exists to teach. Money and admin follow.
 const NAV = [
@@ -238,7 +239,7 @@ export function Layout() {
   const db = useDb();
   const user = useUser();
   const { t } = useI18n();
-  const me = user?.kind === "staff" ? db.staff.find((s) => s.id === user.staffId) : undefined;
+  const me = user?.kind === "staff" ? byId(db.staff, user.staffId) : undefined;
   const pendingIp = db.paymentRequests.filter((r) => r.status === "pending").length;
   const toGrade = db.submissions.filter((s) => !s.gradedAt).length;
   const platform = usePlatform();

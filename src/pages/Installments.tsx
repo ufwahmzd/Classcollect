@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus, AlertTriangle, Clock, CalendarClock, Wallet, Pencil } from "lucide-react";
 import { useDb } from "../lib/store";
@@ -6,9 +6,10 @@ import { useI18n } from "../lib/i18n";
 import { addDays, today } from "../lib/dates";
 import { allInstallments, enrollmentInfo, round2 } from "../lib/logic";
 import { downloadCsv } from "../lib/csv";
-import { PageHeader, StatCard, Tabs, Empty, SearchInput } from "../components/ui";
+import { PageHeader, StatCard, Tabs, Empty, SearchInput, useShowMore } from "../components/ui";
 import { InstallmentBadge } from "../components/bits";
 import { InstallmentPlanDialog, PaymentDialog } from "../components/dialogs";
+import { byId } from "../lib/lookup";
 
 type Tab = "overdue" | "soon" | "all";
 
@@ -23,16 +24,19 @@ export default function Installments() {
   const in30 = addDays(T, 30);
 
   const all = useMemo(
-    () => allInstallments(db).map((i) => ({ ...i, s: db.students.find((s) => s.id === i.enrollment.studentId)!, info: enrollmentInfo(db, i.enrollment) })),
+    () => allInstallments(db).map((i) => ({ ...i, s: byId(db.students, i.enrollment.studentId)!, info: enrollmentInfo(db, i.enrollment) })),
     [db],
   );
-  const overdue = all.filter((i) => i.status === "overdue");
-  const soon = all.filter((i) => i.remaining > 0 && i.installment.dueDate >= T && i.installment.dueDate <= in30);
-  const lists = { overdue, soon, all };
-  const needle = q.trim().toLowerCase();
-  const rows = lists[tab]
-    .filter((i) => !needle || i.s.name.toLowerCase().includes(needle))
-    .sort((a, b) => a.installment.dueDate.localeCompare(b.installment.dueDate));
+  const overdue = useMemo(() => all.filter((i) => i.status === "overdue"), [all]);
+  const soon = useMemo(() => all.filter((i) => i.remaining > 0 && i.installment.dueDate >= T && i.installment.dueDate <= in30), [all, T, in30]);
+  const query = useDeferredValue(q);
+  const rows = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return ({ overdue, soon, all })[tab]
+      .filter((i) => !needle || i.s.name.toLowerCase().includes(needle))
+      .sort((a, b) => a.installment.dueDate.localeCompare(b.installment.dueDate));
+  }, [overdue, soon, all, tab, query]);
+  const [shown, more] = useShowMore(rows, [tab, query]);
   const sum = (l: typeof all) => round2(l.reduce((s, i) => s + i.remaining, 0));
 
   const exportCsv = () =>
@@ -64,7 +68,7 @@ export default function Installments() {
           <table className="table">
             <thead><tr><th>{t("Student")}</th><th>{t("Course / group")}</th><th>{t("Due date")}</th><th className="num">{t("Amount")}</th><th className="num">{t("Remaining")}</th><th>{t("Status")}</th><th /></tr></thead>
             <tbody>
-              {rows.map((i) => (
+              {shown.map((i) => (
                 <tr key={i.installment.id}>
                   <td><Link to={`/students/${i.s.id}`} className="font-medium hover:text-brand-600">{i.s.name}</Link></td>
                   <td className="text-slate-600 dark:text-slate-400">{i.info.courseName} — {i.info.groupName}</td>
@@ -82,6 +86,7 @@ export default function Installments() {
           </table>
           {!rows.length && <Empty>{t("Nothing here.")}</Empty>}
         </div>
+        {more}
       </div>
       {plan && <InstallmentPlanDialog open enrollmentId={plan.enrollmentId} onClose={() => setPlan(null)} />}
       {pay && <PaymentDialog open studentId={pay.studentId} enrollmentId={pay.enrollmentId} onClose={() => setPay(null)} />}

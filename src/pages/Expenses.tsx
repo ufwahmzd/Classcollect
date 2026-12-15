@@ -7,6 +7,7 @@ import { newId, round2 } from "../lib/logic";
 import { downloadCsv } from "../lib/csv";
 import type { Expense } from "../lib/types";
 import { PageHeader, StatCard, Empty, Modal, Field, Badge, confirmDialog } from "../components/ui";
+import { byId } from "../lib/lookup";
 
 const CATS: Expense["category"][] = ["rent", "salaries", "utilities", "marketing", "supplies", "other"];
 const CAT_LABEL: Record<Expense["category"], string> = { rent: "Rent", salaries: "Salaries", utilities: "Utilities", marketing: "Marketing", supplies: "Supplies", other: "Other" };
@@ -68,7 +69,7 @@ function ExpenseDialog({ expense, onClose }: { expense?: Expense; onClose: () =>
   const save = () => {
     if (!(Number(f.amount) > 0)) return setErr(t("Enter an amount greater than zero."));
     const data = { date: f.date, category: f.category as Expense["category"], amount: round2(Number(f.amount)), description: f.description.trim() };
-    if (expense) mutate((d) => Object.assign(d.expenses.find((x) => x.id === expense.id)!, data));
+    if (expense) mutate((d) => Object.assign(byId(d.expenses, expense.id)!, data));
     else mutate((d) => d.expenses.push({ id: newId("exp"), ...data }));
     onClose();
   };

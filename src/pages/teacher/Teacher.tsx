@@ -12,12 +12,13 @@ import { TeacherAttendance } from "../../components/QrAttendance";
 import { MonthPicker } from "../../components/Reports";
 import { Timetable, timetableFor } from "../../components/Timetable";
 import type { Instructor } from "../../lib/types";
+import { byId } from "../../lib/lookup";
 
 /** The signed-in instructor, if any. */
 export function useMe(): Instructor | undefined {
   const db = useDb();
   const user = useUser();
-  return user?.kind === "instructor" ? db.instructors.find((i) => i.id === user.instructorId) : undefined;
+  return user?.kind === "instructor" ? byId(db.instructors, user.instructorId) : undefined;
 }
 
 /** Re-render every `ms` (for running clocks). */
@@ -69,7 +70,7 @@ export function TeacherLayout() {
   return <Shell title={db.center.name} subtitle={t("Instructor")} groups={nav} footer={me && <ClockFooter instructorId={me.id} />}
     tabs={["/", "/timetable", "/courses", "/students"]}
     search={(q) => mine.filter((x) => x.student.name.toLowerCase().includes(q)).slice(0, 8)
-      .map((x) => ({ id: "s:" + x.student.id, label: x.student.name, sub: x.enrollments.map((e) => db.groups.find((g) => g.id === e.groupId)?.name).filter(Boolean).join(" · "), to: `/students/${x.student.id}`, icon: Users, group: "My students" }))}
+      .map((x) => ({ id: "s:" + x.student.id, label: x.student.name, sub: x.enrollments.map((e) => byId(db.groups, e.groupId)?.name).filter(Boolean).join(" · "), to: `/students/${x.student.id}`, icon: Users, group: "My students" }))}
     person={me && { name: me.name, sub: t("Instructor") }} />;
 }
 
@@ -189,7 +190,7 @@ export function TeacherToday() {
   const upcoming = upcomingClasses(db, T, 14, ids, 6);
   const mine = (m: { groupId: string | null; courseId: string }) => m.groupId === null ? courses.some((c) => c.course.id === m.courseId) : ids.includes(m.groupId);
   const toGrade = db.submissions.filter((s) => !s.gradedAt)
-    .map((s) => ({ s, m: db.materials.find((m) => m.id === s.materialId) }))
+    .map((s) => ({ s, m: byId(db.materials, s.materialId) }))
     .filter((x) => x.m && mine(x.m)).sort((a, b) => a.s.submittedAt.localeCompare(b.s.submittedAt));
   const reportsThisMonth = db.reports.filter((r) => r.instructorId === me.id && r.month === monthKey(T)).length;
   const { minutes } = monthShifts(db, me.id, monthKey(T));
@@ -239,7 +240,7 @@ export function TeacherToday() {
               {toGrade.slice(0, 6).map(({ s, m }) => (
                 <li key={s.id} className="flex items-center gap-3 border-b border-slate-100 px-5 py-3 last:border-0 dark:border-slate-800">
                   <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium">{db.students.find((x) => x.id === s.studentId)?.name ?? "—"}</div>
+                    <div className="truncate font-medium">{byId(db.students, s.studentId)?.name ?? "—"}</div>
                     <div className="truncate text-sm text-slate-500" dir="auto">{m!.title} · {date(s.submittedAt.slice(0, 10))}</div>
                   </div>
                   <Link className="btn-secondary btn-sm" to={`/courses?c=${m!.courseId}`}>{t("Grade")}</Link>

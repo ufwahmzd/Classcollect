@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus, Pencil, Trash2 } from "lucide-react";
 import { mutate, useDb } from "../lib/store";
@@ -6,9 +6,10 @@ import { useI18n } from "../lib/i18n";
 import { studentTotals } from "../lib/logic";
 import type { Student } from "../lib/types";
 import { downloadCsv } from "../lib/csv";
-import { PageHeader, SearchInput, Empty, confirmDialog } from "../components/ui";
+import { PageHeader, SearchInput, Empty, confirmDialog, useShowMore } from "../components/ui";
 import { ActiveBadge } from "../components/bits";
 import { StudentDialog } from "../components/dialogs";
+import { byId } from "../lib/lookup";
 
 export default function Students() {
   const db = useDb();
@@ -19,8 +20,10 @@ export default function Students() {
   const [to, setTo] = useState("");
   const [editing, setEditing] = useState<Student | null | undefined>(undefined);
 
+  // Typing stays smooth with thousands of students: the list catches up after.
+  const query = useDeferredValue(q);
   const rows = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = query.trim().toLowerCase();
     return db.students
       .map((s) => ({ s, ...studentTotals(db, s.id) }))
       .filter(({ s, balance }) => {
@@ -32,13 +35,14 @@ export default function Students() {
         return true;
       })
       .sort((a, b) => a.s.name.localeCompare(b.s.name));
-  }, [db, q, status, from, to]);
+  }, [db, query, status, from, to]);
+  const [shown, more] = useShowMore(rows, [query, status, from, to]);
 
   const remove = (s: Student) => {
     const hasPayments = db.enrollments.some((e) => e.studentId === s.id && db.payments.some((p) => p.enrollmentId === e.id));
     if (hasPayments) {
       if (confirmDialog(t("{name} has payments on record, so they can't be deleted. Mark them as inactive instead?", { name: s.name }))) {
-        mutate((d) => { d.students.find((x) => x.id === s.id)!.status = "inactive"; });
+        mutate((d) => { byId(d.students, s.id)!.status = "inactive"; });
       }
       return;
     }
@@ -82,7 +86,7 @@ export default function Students() {
           <table className="table">
             <thead><tr><th>{t("Name")}</th><th>{t("Phone")}</th><th>{t("Registration date")}</th><th>{t("Status")}</th><th className="num">{t("Balance")}</th><th /></tr></thead>
             <tbody>
-              {rows.map(({ s, balance }) => (
+              {shown.map(({ s, balance }) => (
                 <tr key={s.id}>
                   <td>
                     <Link to={`/students/${s.id}`} className="font-medium hover:text-brand-600">{s.name}</Link>
@@ -102,6 +106,7 @@ export default function Students() {
           </table>
           {!rows.length && <Empty>{t("No students match your filters.")}</Empty>}
         </div>
+        {more}
         <div className="border-t border-slate-100 px-4 py-3 text-sm text-slate-500 dark:border-slate-800">{t("{n} students", { n: rows.length })}</div>
       </div>
       {editing !== undefined && <StudentDialog open student={editing ?? undefined} onClose={() => setEditing(undefined)} />}

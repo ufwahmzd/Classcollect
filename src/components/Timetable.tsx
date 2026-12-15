@@ -3,6 +3,7 @@ import { useI18n } from "../lib/i18n";
 import { fromISO, today } from "../lib/dates";
 import type { Db, Group } from "../lib/types";
 import { Empty } from "./ui";
+import { byId } from "../lib/lookup";
 
 /** One class on the weekly timetable. */
 export interface TimetableItem {
@@ -24,7 +25,7 @@ const mins = (hhmm: string) => { const [h, m] = hhmm.split(":").map(Number); ret
 /** The timetable items for some groups (only groups still running). */
 export function timetableFor(db: Db, groups: Group[], show: "instructor" | "group" = "instructor", on = today()): TimetableItem[] {
   return groups.filter((g) => g.endDate >= on).flatMap((g) => {
-    const c = db.courses.find((x) => x.id === g.courseId);
+    const c = byId(db.courses, g.courseId);
     const ins = db.instructors.find((x) => x.id === (g.instructorId ?? c?.instructorId));
     return g.schedule.map((s) => ({
       day: s.day, start: s.start, end: s.end, title: c?.name ?? "—",

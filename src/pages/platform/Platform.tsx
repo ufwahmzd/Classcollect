@@ -251,7 +251,7 @@ function PlanDialog({ c, onClose }: { c: PlatformCenter; onClose: () => void }) 
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t("Plan")}>
             <select className="input" value={plan} onChange={(e) => setPlan(e.target.value as PlanId)}>
-              {(["free", "starter", "growth"] as const).map((p) => <option key={p} value={p}>{t(PLAN_NAME[p])}</option>)}
+              {(["free", "starter", "growth", "pro"] as const).map((p) => <option key={p} value={p}>{t(PLAN_NAME[p])}</option>)}
             </select>
           </Field>
           {plan !== "free" && <Field label={t("Paid until")}><input className="input" type="date" min={today()} value={until} onChange={(e) => setUntil(e.target.value)} /></Field>}

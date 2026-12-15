@@ -7,6 +7,7 @@ import { attendanceFor, groupEnrollments, newId } from "../lib/logic";
 import type { AttendanceMark } from "../lib/types";
 import { PageHeader, Tabs, Empty, Badge } from "../components/ui";
 import { ScheduleChips } from "../components/bits";
+import { byId } from "../lib/lookup";
 
 const MARKS: { key: AttendanceMark; label: string; on: string }[] = [
   { key: "present", label: "Present", on: "bg-emerald-600 border-emerald-600 text-white" },
@@ -20,7 +21,7 @@ export default function Attendance() {
   const T = today();
   const options = useMemo(() => {
     return db.groups
-      .map((g) => ({ g, c: db.courses.find((c) => c.id === g.courseId)! }))
+      .map((g) => ({ g, c: byId(db.courses, g.courseId)! }))
       .sort((a, b) => Number(b.g.endDate >= T) - Number(a.g.endDate >= T) || a.c.name.localeCompare(b.c.name));
   }, [db, T]);
   // Start on a group that has class today, if there is one.
@@ -31,9 +32,9 @@ export default function Attendance() {
   });
   const [day, setDay] = useState(T);
   const [tab, setTab] = useState<"take" | "history">("take");
-  const g = db.groups.find((x) => x.id === gid);
+  const g = byId(db.groups, gid);
   const existing = db.sessions.find((s) => s.groupId === gid && s.date === day);
-  const members = g ? groupEnrollments(db, g.id).filter((e) => e.enrolledAt <= day).map((e) => db.students.find((s) => s.id === e.studentId)!).sort((a, b) => a.name.localeCompare(b.name)) : [];
+  const members = g ? groupEnrollments(db, g.id).filter((e) => e.enrolledAt <= day).map((e) => byId(db.students, e.studentId)!).sort((a, b) => a.name.localeCompare(b.name)) : [];
 
   const [marks, setMarks] = useState<Record<string, AttendanceMark>>({});
   const [saved, setSaved] = useState(false);
@@ -143,7 +144,7 @@ export default function Attendance() {
                   <thead><tr><th>{t("Name")}</th><th className="num">{t("Sessions")}</th><th className="num">{t("Attendance %")}</th></tr></thead>
                   <tbody>
                     {groupEnrollments(db, g.id).map((e) => {
-                      const s = db.students.find((x) => x.id === e.studentId)!;
+                      const s = byId(db.students, e.studentId)!;
                       const a = attendanceFor(db, s.id, g.id);
                       return (
                         <tr key={e.id}>

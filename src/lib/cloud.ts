@@ -185,7 +185,21 @@ export async function claim(): Promise<Access | null> {
 
 let centerId = "";
 
+/**
+ * How far a staff screen's copy of the center has caught up: the newest change
+ * (server time) it has seen. Later refreshes download only what changed after
+ * it, instead of the whole center (tens of thousands of records in a big one).
+ */
+export interface SyncMark {
+  centerId: string;
+  at: string;
+}
+
 export async function loadDb(access: Access): Promise<Db> {
+  return (await loadAll(access)).db;
+}
+
+export async function loadAll(access: Access): Promise<{ db: Db; mark: SyncMark | null }> {
   const c = client();
   const db = emptyDb();
 
@@ -199,7 +213,7 @@ export async function loadDb(access: Access): Promise<Db> {
     db.center = { ...db.center, ...p.center };
     for (const col of COLLECTIONS) if (p[col]) (db[col] as Row[]) = p[col]!;
     db.instructors = db.instructors.map((i) => ({ id: i.id, name: i.name, email: i.email ?? "", portal: i.portal, phone: "", commissionType: "fixed", commissionValue: 0, paidOut: 0 }));
-    return db;
+    return { db, mark: null };
   }
 
   if (access.user.kind === "student") {
@@ -214,24 +228,118 @@ export async function loadDb(access: Access): Promise<Db> {
     db.instructors = db.instructors.map((i) => ({
       id: i.id, name: i.name, phone: "", email: "", commissionType: "fixed", commissionValue: 0, paidOut: 0,
     }));
-    return db;
+    return { db, mark: null };
   }
 
   const center = await c.from("centers").select("data").eq("id", access.centerId).single();
   if (center.error) throw center.error;
   db.center = { ...db.center, ...(center.data.data as Center) };
 
+  // The time before reading, so nothing that changes while the pages
+  // download is missed by the next refresh.
+  const at = await serverTime();
+  const PAGE = 1000;
+  // Page by key, not by offset: each page costs the same however far in.
+  let after: { collection: string; id: string } | null = null;
+  for (;;) {
+    let q = c.from("records").select("collection,id,data").eq("center_id", access.centerId);
+    if (after) q = q.or(`collection.gt.${after.collection},and(collection.eq.${after.collection},id.gt.${pgQuote(after.id)})`);
+    const { data, error } = await q.order("collection").order("id").limit(PAGE);
+    if (error) throw error;
+    const rows = data as { collection: Collection; id: string; data: Row }[];
+    for (const r of rows) (db[r.collection] as Row[]).push({ ...r.data, id: r.id });
+    if (rows.length < PAGE) break;
+    const last = rows[rows.length - 1];
+    if (after && last.collection === after.collection && last.id === after.id) break;
+    after = last;
+  }
+  return { db, mark: { centerId: access.centerId, at } };
+}
+
+/** Quote a value for a PostgREST filter (ids are letters, digits, _ and -). */
+const pgQuote = (v: string) => `"${v.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+
+/** The database's clock, so sync marks never depend on the device's clock. */
+async function serverTime(): Promise<string> {
+  const { data, error } = await client().rpc("cc_now");
+  if (error) throw error;
+  return data as string;
+}
+
+/**
+ * Bring a staff screen's copy up to date by downloading only the records
+ * changed or deleted since `mark`. Records that didn't change keep their
+ * objects, so screens only redo work for what changed. Returns null when
+ * everything must be downloaded again (the mark is too old).
+ */
+export async function loadChanges(prev: Db, mark: SyncMark): Promise<{ db: Db; mark: SyncMark } | null> {
+  const c = client();
+  const now = await serverTime();
+  // Deletions are kept for 30 days on the server.
+  if (Date.parse(now) - Date.parse(mark.at) > 25 * 86400_000) return null;
+  // A little overlap covers changes saved in the same moment as the mark.
+  const since = new Date(Date.parse(mark.at) - 120_000).toISOString();
+  const center = await c.from("centers").select("data").eq("id", mark.centerId).single();
+  if (center.error) throw center.error;
+
+  const changed: { collection: Collection; id: string; data: Row; updated_at: string }[] = [];
   const PAGE = 1000;
   for (let from = 0; ; from += PAGE) {
-    const { data, error } = await c.from("records").select("collection,id,data")
-      .eq("center_id", access.centerId).order("collection").order("id").range(from, from + PAGE - 1);
+    const { data, error } = await c.from("records").select("collection,id,data,updated_at")
+      .eq("center_id", mark.centerId).gte("updated_at", since)
+      .order("updated_at").order("collection").order("id").range(from, from + PAGE - 1);
     if (error) throw error;
-    for (const r of data as { collection: Collection; id: string; data: Row }[]) {
-      (db[r.collection] as Row[]).push({ ...r.data, id: r.id });
-    }
+    changed.push(...(data as typeof changed));
     if (data.length < PAGE) break;
+    // Thousands of changes at once: cheaper to download everything.
+    if (changed.length >= 10 * PAGE) return null;
   }
-  return db;
+  const gone = await c.from("record_deletions").select("collection,id,deleted_at")
+    .eq("center_id", mark.centerId).gte("deleted_at", since).limit(10_000);
+  if (gone.error) throw gone.error;
+
+  const db: Db = { ...prev };
+  const nextCenter = { ...emptyDb().center, ...(center.data.data as Center) };
+  if (JSON.stringify(nextCenter) !== JSON.stringify(prev.center)) db.center = nextCenter;
+  const byCol = new Map<Collection, { up: Map<string, Row>; del: Set<string> }>();
+  const updatedAt = new Map<string, number>();
+  const slot = (col: Collection) => {
+    let x = byCol.get(col);
+    if (!x) byCol.set(col, (x = { up: new Map(), del: new Set() }));
+    return x;
+  };
+  for (const r of changed) {
+    if (!COLLECTIONS.includes(r.collection)) continue;
+    slot(r.collection).up.set(r.id, { ...r.data, id: r.id });
+    updatedAt.set(r.collection + "/" + r.id, Date.parse(r.updated_at));
+  }
+  for (const d of gone.data as { collection: Collection; id: string; deleted_at: string }[]) {
+    if (!COLLECTIONS.includes(d.collection)) continue;
+    const x = slot(d.collection);
+    // Deleted after its last change (or never re-added): it's gone.
+    if ((updatedAt.get(d.collection + "/" + d.id) ?? 0) <= Date.parse(d.deleted_at)) {
+      x.up.delete(d.id);
+      x.del.add(d.id);
+    }
+  }
+  for (const [col, { up, del }] of byCol) {
+    const list = prev[col] as Row[];
+    let touched = false;
+    const out: Row[] = [];
+    for (const r of list) {
+      if (del.has(r.id)) { touched = true; continue; }
+      const u = up.get(r.id);
+      if (u) {
+        up.delete(r.id);
+        if (JSON.stringify(u) !== JSON.stringify(r)) { out.push(u); touched = true; continue; }
+      }
+      out.push(r);
+    }
+    for (const u of up.values()) { out.push(u); touched = true; }
+    if (touched) (db as unknown as Record<Collection, Row[]>)[col] = out;
+  }
+  // `now` was read before the changes, so the next refresh starts there.
+  return { db, mark: { centerId: mark.centerId, at: now } };
 }
 
 // ---------------------------------------------------------------- course material
@@ -388,13 +496,20 @@ export interface Changes {
 /** What changed between two versions of the database. */
 export function diff(prev: Db, next: Db): Changes {
   const out: Changes = { center: null, upserts: [], deletes: [] };
-  if (JSON.stringify(prev.center) !== JSON.stringify(next.center)) out.center = next.center;
+  if (prev.center !== next.center && JSON.stringify(prev.center) !== JSON.stringify(next.center)) out.center = next.center;
   for (const col of COLLECTIONS) {
-    const before = new Map((prev[col] as Row[]).map((r) => [r.id, JSON.stringify(r)]));
-    const changed = (next[col] as Row[]).filter((r) => before.get(r.id) !== JSON.stringify(r));
+    const a = prev[col] as Row[], b = next[col] as Row[];
+    // mutate() keeps unchanged lists and records as the same objects, so
+    // only lists and records that are new objects need comparing.
+    if (a === b) continue;
+    const before = new Map(a.map((r) => [r.id, r]));
+    const changed = b.filter((r) => {
+      const old = before.get(r.id);
+      return old !== r && (!old || JSON.stringify(old) !== JSON.stringify(r));
+    });
     if (changed.length) out.upserts.push({ collection: col, rows: changed });
-    const keep = new Set((next[col] as Row[]).map((r) => r.id));
-    const gone = [...before.keys()].filter((id) => !keep.has(id));
+    const keep = new Set(b.map((r) => r.id));
+    const gone = a.filter((r) => !keep.has(r.id)).map((r) => r.id);
     if (gone.length) out.deletes.push({ collection: col, ids: gone });
   }
   return out;
