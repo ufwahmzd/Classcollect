@@ -41,6 +41,14 @@
     font-variant-numeric: slashed-zero;
     font-optical-sizing: auto;
     @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
+    /* A soft navy glow at the top of every page (eased, not a hard linear fade). */
+    background-image: radial-gradient(70rem 32rem at 85% -12rem,
+      oklch(80% 0.06 255 / .35), oklch(80% 0.06 255 / .22) 30%, oklch(80% 0.06 255 / .08) 60%, transparent 85%);
+    background-attachment: fixed;
+  }
+  .dark body {
+    background-image: radial-gradient(70rem 32rem at 85% -12rem,
+      oklch(45% 0.09 258 / .35), oklch(45% 0.09 258 / .2) 30%, oklch(45% 0.09 258 / .07) 60%, transparent 85%);
   }
   input, select, textarea, button { font: inherit; }
   /* Focus ring is never removed; lighter on dark backgrounds so it stays visible. */
@@ -56,7 +64,30 @@
 }
 
 @layer components {
-  .card { @apply rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900; }
+  .card {
+    @apply rounded-2xl border border-slate-200/70 bg-white dark:border-white/[.07] dark:bg-slate-900/80;
+    box-shadow: 0 1px 2px oklch(22% 0.058 260 / .04), 0 12px 32px -16px oklch(22% 0.058 260 / .14);
+  }
+  /* Frosted glass: the top bars, the phone tab bar and the search box. */
+  .glass {
+    @apply border border-white/70 bg-white/70 backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/70;
+    box-shadow: 0 1px 2px oklch(22% 0.058 260 / .05), 0 10px 30px -14px oklch(22% 0.058 260 / .2);
+  }
+  /* Midnight navy hero card with a soft glow. */
+  .hero {
+    @apply relative isolate overflow-hidden rounded-3xl bg-slate-900 text-white dark:border dark:border-white/10;
+    box-shadow: 0 24px 48px -24px oklch(22% 0.058 260 / .55);
+  }
+  .hero::before {
+    content: ""; position: absolute; z-index: -1; inset: -40% -10% auto auto; width: 32rem; height: 32rem; border-radius: 999px;
+    background: radial-gradient(closest-side, oklch(62% 0.11 255 / .55), oklch(62% 0.11 255 / .3) 40%, oklch(62% 0.11 255 / .1) 70%, transparent);
+  }
+  .hero::after {
+    content: ""; position: absolute; z-index: -1; inset: auto auto -50% -10%; width: 26rem; height: 26rem; border-radius: 999px;
+    background: radial-gradient(closest-side, oklch(75% 0.07 230 / .25), oklch(75% 0.07 230 / .12) 50%, transparent);
+  }
+  .btn-cloud { @apply btn bg-cloud font-semibold text-brand-900 shadow-sm shadow-black/20 hover:bg-white; }
+  .btn-glass { @apply btn border border-white/15 bg-white/10 text-white backdrop-blur hover:bg-white/15; }
 
   /* Shadows on coloured buttons take the button's own hue instead of grey. */
   .btn-primary { @apply btn bg-brand-600 text-white shadow-sm shadow-brand-800/30 hover:bg-brand-700; }
@@ -103,9 +134,13 @@
 /* Accent bar that grows on the active side-menu item. */
 @keyframes nav-bar { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 .nav-active::before {
-  content: ""; position: absolute; inset-inline-start: 0; top: 8px; bottom: 8px; width: 3px;
+  content: ""; position: absolute; inset-inline-start: -12px; top: 10px; bottom: 10px; width: 4px;
   border-radius: 999px; background: var(--color-brand-200); animation: nav-bar .25s ease-out both;
 }
+.nav-active .nav-badge { background: oklch(22% 0.058 260 / .12); color: var(--color-brand-900); }
+/* Phone tab bar: the active tab's icon sits in a small navy pill. */
+@keyframes tab-pop { from { transform: scale(.8); opacity: .4; } to { transform: none; opacity: 1; } }
+.tab-active .tab-pill { animation: tab-pop .22s ease-out both; }
 
 /* Phone menu slides in from the side (mirrored for Arabic). */
 @keyframes drawer-in { from { transform: translateX(-100%); } to { transform: none; } }
@@ -121,5 +156,5 @@
 .modal-in > [role="dialog"] { animation: modal-rise .22s cubic-bezier(.2, .8, .2, 1) both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .page-enter, .nav-active::before, .drawer-in, .drawer-fade, .modal-in, .modal-in > [role="dialog"] { animation: none; }
+  .page-enter, .nav-active::before, .tab-active .tab-pill, .drawer-in, .drawer-fade, .modal-in, .modal-in > [role="dialog"] { animation: none; }
 }

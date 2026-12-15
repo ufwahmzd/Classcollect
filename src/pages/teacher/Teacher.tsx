@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { BookOpen, CalendarDays, CalendarRange, ClipboardList, Clock, FileBarChart, LayoutGrid, LogIn, LogOut, Timer, Users } from "lucide-react";
 import { clock, useDb, useUser } from "../../lib/store";
 import { useI18n } from "../../lib/i18n";
 import { hoursText, instructorGroups, monthShifts, openShift, shiftMinutes, teacherCourses, teacherStudents, upcomingClasses } from "../../lib/logic";
 import { monthKey, toISO, today } from "../../lib/dates";
-import { Badge, Empty, PageHeader, StatCard, Tabs } from "../../components/ui";
+import { Badge, Empty, Hero, PageHeader, StatCard, Tabs, greeting } from "../../components/ui";
 import { Shell, type NavGroup } from "../../components/Layout";
 import { TeacherCourse } from "../../components/Materials";
 import { TeacherAttendance } from "../../components/QrAttendance";
@@ -52,7 +52,7 @@ export function TeacherLayout() {
   }, [db.center.defaultLang, setLang]);
   const groups = me ? instructorGroups(db, me.id).map((g) => g.id) : [];
   const toGrade = db.submissions.filter((s) => !s.gradedAt && db.materials.some((m) => m.id === s.materialId && (m.groupId === null || groups.includes(m.groupId)))).length;
-  const badge = (n: number, title: string) => n > 0 ? <span className="ms-auto rounded-full bg-amber-500 px-2 text-xs font-semibold text-white" title={title}>{n}</span> : undefined;
+  const badge = (n: number, title: string) => n > 0 ? <span className="nav-badge ms-auto rounded-full bg-amber-500 px-2 text-xs font-semibold text-white" title={title}>{n}</span> : undefined;
   const nav: NavGroup[] = [
     { section: "Teaching", items: [
       { to: "/", label: "Today", icon: LayoutGrid, end: true },
@@ -65,7 +65,11 @@ export function TeacherLayout() {
       { to: "/time", label: "Time clock", icon: Clock },
     ] },
   ];
+  const mine = useMemo(() => me ? teacherStudents(db, me.id) : [], [db, me]);
   return <Shell title={db.center.name} subtitle={t("Instructor")} groups={nav} footer={me && <ClockFooter instructorId={me.id} />}
+    tabs={["/", "/timetable", "/courses", "/students"]}
+    search={(q) => mine.filter((x) => x.student.name.toLowerCase().includes(q)).slice(0, 8)
+      .map((x) => ({ id: "s:" + x.student.id, label: x.student.name, sub: x.enrollments.map((e) => db.groups.find((g) => g.id === e.groupId)?.name).filter(Boolean).join(" · "), to: `/students/${x.student.id}`, icon: Users, group: "My students" }))}
     person={me && { name: me.name, sub: t("Instructor") }} />;
 }
 
@@ -105,8 +109,8 @@ export function ClockCard() {
     setBusy(false);
   };
   return (
-    <div className={`card flex flex-wrap items-center gap-4 p-5 ${open ? "border-emerald-300 dark:border-emerald-500/40" : ""}`} data-testid="clock-card">
-      <div className={`grid size-12 shrink-0 place-items-center rounded-xl ${open ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10" : "bg-slate-100 text-slate-500 dark:bg-slate-800"}`}><Timer size={22} /></div>
+    <div className={`card flex flex-wrap items-center gap-4 p-5 text-slate-900 dark:text-slate-100 ${open ? "border-emerald-300 dark:border-emerald-500/40" : ""}`} data-testid="clock-card">
+      <div className={`hidden size-12 shrink-0 place-items-center rounded-xl min-[480px]:grid ${open ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10" : "bg-slate-100 text-slate-500 dark:bg-slate-800"}`}><Timer size={22} /></div>
       <div className="min-w-0 flex-1">
         <div className="font-semibold" data-testid="clock-status">{open ? t("Clocked in since {t}", { t: hm(open.start) }) : t("You're clocked out")}</div>
         <div className="text-sm text-slate-500">
@@ -192,9 +196,15 @@ export function TeacherToday() {
 
   return (
     <>
-      <PageHeader title={t("Hello, {name}", { name: me.name.split(" ")[0] })} subtitle={date(T, { weekday: "long", day: "numeric", month: "long", year: "numeric" })} />
-      <ClockCard />
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <Hero eyebrow={date(T, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+        title={greeting(t, me.name.split(" ")[0])}
+        subtitle={<>{t("{n} classes today", { n: num(classesToday.length) })} · {t("{n} answers to grade", { n: num(toGrade.length) })}</>}
+        actions={<>
+          <Link to="/courses" className="btn-cloud"><BookOpen size={16} />{t("My courses")}</Link>
+          <Link to="/students" className="btn-glass"><Users size={16} />{t("My students")}</Link>
+        </>}
+        aside={<ClockCard />} />
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard label={t("Classes today")} value={num(classesToday.length)} icon={<CalendarDays size={20} />} />
         <StatCard label={t("My students")} value={num(students.length)} icon={<Users size={20} />} tone="green" hint={t("{n} courses", { n: num(courses.length) })} />
         <StatCard label={t("Answers to grade")} value={num(toGrade.length)} icon={<ClipboardList size={20} />} tone={toGrade.length ? "amber" : "green"} />

@@ -22,14 +22,14 @@ export function PlatformStandalone() {
   const { t } = useI18n();
   return (
     <div className="min-h-svh">
-      <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 sm:px-6">
+      <header className="sticky top-0 z-20 px-3 pt-3 sm:px-4">
+        <div className="glass mx-auto flex h-14 max-w-7xl items-center gap-3 rounded-2xl px-3">
           <Logo small />
           <span className="hidden sm:block"><Badge tone="indigo">{t("Admin")}</Badge></span>
           <div className="ms-auto flex items-center gap-2">
             <InstallButton compact />
             <ThemeButton />
-            <LangButton className="px-3" />
+            <LangButton className="px-3" compact />
             <button className="icon-btn size-9" onClick={signOut} aria-label={t("Sign out")} title={t("Sign out")}><LogOut size={18} /></button>
           </div>
         </div>
