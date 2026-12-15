@@ -35,6 +35,12 @@
 @layer base {
   .dark { --color-brand-500: #6f8fc2; --color-brand-600: #4a73b5; --color-brand-700: #3a62a0; }
   html { -webkit-text-size-adjust: 100%; }
+  /* No zooming inside the app: no double-tap zoom, and on phones form fields
+     use 16px text so iPhones don't zoom in when one is tapped. */
+  html, body { touch-action: pan-x pan-y; }
+  @media (pointer: coarse) {
+    input, select, textarea { font-size: max(16px, 1em) !important; }
+  }
   /* Slashed zeros everywhere, so 0 and O never get confused (receipts, codes, amounts). */
   *, ::before, ::after { --tw-slashed-zero: slashed-zero; }
   body {
