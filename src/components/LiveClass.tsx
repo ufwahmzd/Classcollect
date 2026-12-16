@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { Video, VideoOff, Mic, MicOff, PhoneOff, Radio, Lock, X } from "lucide-react";
+import { Video, VideoOff, Mic, MicOff, PhoneOff, Radio, Lock, X, MonitorUp, MonitorX } from "lucide-react";
 import { useDb, useUser, endLiveClass, joinLiveClass, liveClassesNow, startLiveClass } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import { today } from "../lib/dates";
@@ -191,10 +191,12 @@ declare global {
   }
 }
 interface JitsiApi {
-  addListener(event: string, fn: () => void): void;
+  addListener(event: string, fn: (e: { on?: boolean }) => void): void;
   executeCommand(cmd: string, ...args: unknown[]): void;
   dispose(): void;
 }
+
+const STUDENT_TOOLS = ["microphone", "camera", "chat", "raisehand", "tileview", "participants-pane", "fullscreen", "settings", "select-background", "toggle-camera", "hangup"];
 
 const scripts = new Map<string, Promise<void>>();
 function loadScript(src: string) {
@@ -210,11 +212,23 @@ function loadScript(src: string) {
   return scripts.get(src)!;
 }
 
-/** Full-screen video room. Instructors (moderators) can end the class for everyone. */
+/** Lets the room's header button start and stop screen sharing in the video below it. */
+interface ShareCtl { register: (toggle: () => void) => void; setOn: (on: boolean) => void; setError: (e: boolean) => void }
+
+/** Browsers on phones and tablets can't share their screen; desktop Chrome, Edge, Firefox and Safari can. */
+export const canShareScreen = () =>
+  typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getDisplayMedia === "function" && !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+
+/** Full-screen video room. Instructors (moderators) can share their screen and end the class for everyone. */
 export function LiveRoom({ join, onLeave, onEnd }: { join: Joined; onLeave: () => void; onEnd?: () => void }) {
   const { t, lang } = useI18n();
   const db = useDb();
   const { course, group } = groupLabel(db, join.live.groupId);
+  const [sharing, setSharing] = useState(false);
+  const [shareError, setShareError] = useState(false);
+  const toggleShare = useRef<() => void>(() => undefined);
+  const share: ShareCtl = { register: (fn) => { toggleShare.current = fn; }, setOn: setSharing, setError: setShareError };
+  const canShare = !!join.moderator && canShareScreen();
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -232,7 +246,13 @@ export function LiveRoom({ join, onLeave, onEnd }: { join: Joined; onLeave: () =
             <div className="truncate text-xs text-slate-300" dir="auto">{group}{join.mark && <> · {t(join.mark === "late" ? "You're marked late" : "You're marked present")}</>}</div>
           </div>
         </div>
-        <div className="flex flex-1 justify-end gap-2 sm:flex-none">
+        <div className="flex flex-1 flex-wrap justify-end gap-2 sm:flex-none">
+          {canShare && (
+            <button className={`flex-1 rounded-xl px-3 py-1.5 text-sm font-semibold sm:flex-none ${sharing ? "bg-amber-400 text-brand-900 hover:bg-amber-300" : "bg-cloud text-brand-900 hover:bg-white"}`}
+              onClick={() => { setShareError(false); toggleShare.current(); }} aria-pressed={sharing} data-testid="live-share">
+              {sharing ? <MonitorX size={15} className="me-1 inline" /> : <MonitorUp size={15} className="me-1 inline" />}{t(sharing ? "Stop sharing" : "Share screen")}
+            </button>
+          )}
           {join.moderator && onEnd && (
             <button className="flex-1 rounded-xl bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-700 sm:flex-none" onClick={onEnd} data-testid="live-end-all">
               <PhoneOff size={15} className="me-1 inline" />{t("End for everyone")}
@@ -243,20 +263,26 @@ export function LiveRoom({ join, onLeave, onEnd }: { join: Joined; onLeave: () =
           </button>
         </div>
       </div>
+      {join.moderator && !canShareScreen() && (
+        <p className="bg-white/5 px-4 py-1.5 text-center text-xs text-slate-300" data-testid="share-hint">{t("To share your screen, start the class from a computer (Chrome, Edge, Firefox or Safari).")}</p>
+      )}
+      {shareError && <p className="bg-red-600/20 px-4 py-1.5 text-center text-sm text-red-200" role="alert" data-testid="share-error">{t("Couldn't share your screen. Allow screen sharing in your browser and try again.")}</p>}
       <div className="relative min-h-0 flex-1">
-        {join.kind === "jitsi" ? <JitsiFrame join={join} lang={lang} onLeave={onLeave} /> : <PracticeRoom join={join} />}
+        {join.kind === "jitsi" ? <JitsiFrame join={join} lang={lang} onLeave={onLeave} share={share} /> : <PracticeRoom join={join} share={share} />}
       </div>
     </div>,
     document.body,
   );
 }
 
-function JitsiFrame({ join, lang, onLeave }: { join: Extract<Joined, { kind: "jitsi" }>; lang: string; onLeave: () => void }) {
+function JitsiFrame({ join, lang, onLeave, share }: { join: Extract<Joined, { kind: "jitsi" }>; lang: string; onLeave: () => void; share: ShareCtl }) {
   const { t } = useI18n();
   const box = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
   const leave = useRef(onLeave);
   leave.current = onLeave;
+  const ctl = useRef(share);
+  ctl.current = share;
   useEffect(() => {
     let api: JitsiApi | null = null;
     let gone = false;
@@ -265,9 +291,16 @@ function JitsiFrame({ join, lang, onLeave }: { join: Extract<Joined, { kind: "ji
       if (gone || !box.current || !window.JitsiMeetExternalAPI) return;
       api = new window.JitsiMeetExternalAPI(join.domain, {
         roomName: join.room, jwt: join.jwt, parentNode: box.current, width: "100%", height: "100%", lang,
-        configOverwrite: { disableDeepLinking: true, prejoinConfig: { enabled: true }, subject: join.subject, startWithAudioMuted: !join.moderator },
+        configOverwrite: {
+          disableDeepLinking: true, prejoinConfig: { enabled: true }, subject: join.subject, startWithAudioMuted: !join.moderator,
+          // Only the instructor gets the screen-share button; students watch.
+          toolbarButtons: join.moderator ? [...STUDENT_TOOLS, "desktop", "mute-everyone"] : STUDENT_TOOLS,
+        },
       });
       api.addListener("readyToClose", () => leave.current());
+      api.addListener("screenSharingStatusChanged", (e) => ctl.current.setOn(!!e.on));
+      const a = api;
+      ctl.current.register(() => a.executeCommand("toggleShareScreen"));
     }).catch(() => setFailed(true));
     return () => { gone = true; api?.dispose(); };
   }, [join, lang]);
@@ -277,7 +310,7 @@ function JitsiFrame({ join, lang, onLeave }: { join: Extract<Joined, { kind: "ji
 }
 
 /** The demo's practice room: your own camera, no real call. */
-function PracticeRoom({ join }: { join: Joined }) {
+function PracticeRoom({ join, share }: { join: Joined; share: ShareCtl }) {
   const { t } = useI18n();
   const db = useDb();
   const user = useUser();
@@ -286,6 +319,23 @@ function PracticeRoom({ join }: { join: Joined }) {
   const [camOn, setCamOn] = useState(true);
   const [micOn, setMicOn] = useState(!!join.moderator);
   const [noCam, setNoCam] = useState(false);
+  const [screen, setScreen] = useState<MediaStream | null>(null);
+  const screenVideo = useRef<HTMLVideoElement>(null);
+  const screenRef = useRef<MediaStream | null>(null);
+  screenRef.current = screen;
+  const ctl = useRef(share);
+  ctl.current = share;
+  useEffect(() => {
+    const stop = () => { screenRef.current?.getTracks().forEach((x) => x.stop()); setScreen(null); ctl.current.setOn(false); };
+    ctl.current.register(() => {
+      if (screenRef.current) return stop();
+      navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })
+        .then((m) => { m.getVideoTracks()[0]?.addEventListener("ended", stop); setScreen(m); ctl.current.setOn(true); })
+        .catch(() => ctl.current.setError(true));
+    });
+    return () => { screenRef.current?.getTracks().forEach((x) => x.stop()); };
+  }, []);
+  useEffect(() => { if (screenVideo.current) screenVideo.current.srcObject = screen; }, [screen]);
   useEffect(() => {
     let s: MediaStream | null = null;
     let gone = false;
@@ -294,7 +344,10 @@ function PracticeRoom({ join }: { join: Joined }) {
       .catch(() => setNoCam(true));
     return () => { gone = true; s?.getTracks().forEach((x) => x.stop()); };
   }, []);
-  useEffect(() => { if (video.current && stream) video.current.srcObject = stream; }, [stream]);
+  const tile = screen ? "aspect-video w-36 shrink-0 sm:w-44" : "aspect-[3/4] sm:aspect-video";
+  // The camera's <video> is recreated when the camera is turned back on or the
+  // layout changes for screen sharing, so give it the stream again each time.
+  useEffect(() => { if (video.current && stream) video.current.srcObject = stream; }, [stream, camOn, screen]);
   useEffect(() => { stream?.getVideoTracks().forEach((x) => { x.enabled = camOn; }); }, [stream, camOn]);
   useEffect(() => { stream?.getAudioTracks().forEach((x) => { x.enabled = micOn; }); }, [stream, micOn]);
   const me = user?.kind === "student" ? byId(db.students, user.studentId)?.name : user?.kind === "instructor" ? byId(db.instructors, user.instructorId)?.name : "";
@@ -304,18 +357,28 @@ function PracticeRoom({ join }: { join: Joined }) {
   return (
     <div className="flex h-full flex-col">
       <p className="bg-amber-400/15 px-4 py-2 text-center text-sm text-amber-200" data-testid="practice-note">{t("Demo practice room: this shows your own camera only. With real accounts, everyone in the class sees and hears each other.")}</p>
-      <div className="grid min-h-0 flex-1 content-start grid-cols-2 gap-2 overflow-auto p-3 sm:grid-cols-3">
-        <div className="relative aspect-[3/4] overflow-hidden rounded-2xl bg-brand-800 ring-2 ring-cloud/60 sm:aspect-video">
-          {stream && camOn ? <video ref={video} autoPlay muted playsInline className="size-full -scale-x-100 object-cover" />
-            : <div className="grid size-full place-items-center text-3xl font-semibold text-slate-300">{initials(me)}</div>}
-          <span className="absolute bottom-2 start-2 rounded-md bg-black/50 px-2 py-0.5 text-xs" dir="auto">{me} ({t("you")})</span>
-        </div>
-        {others.map((n) => (
-          <div key={n} className="relative grid aspect-[3/4] place-items-center rounded-2xl bg-brand-800/70 sm:aspect-video text-2xl font-semibold text-slate-400">
-            {initials(n)}
-            <span className="absolute bottom-2 start-2 rounded-md bg-black/40 px-2 py-0.5 text-xs font-normal text-slate-200" dir="auto">{n}</span>
+      {/* While the screen is shared it fills the room and everyone's video
+          moves to a strip underneath, like in a real class. */}
+      <div className={screen ? "flex min-h-0 flex-1 flex-col gap-2 p-3" : "grid min-h-0 flex-1 content-start grid-cols-2 gap-2 overflow-auto p-3 sm:grid-cols-3"}>
+        {screen && (
+          <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-black ring-2 ring-amber-400" data-testid="screen-stage">
+            <video ref={screenVideo} autoPlay muted playsInline className="absolute inset-0 size-full object-contain" />
+            <span className="absolute start-2 top-2 flex items-center gap-1.5 rounded-md bg-amber-400 px-2 py-0.5 text-xs font-semibold text-brand-900"><MonitorUp size={13} />{t("You're sharing your screen")}</span>
           </div>
-        ))}
+        )}
+        <div className={screen ? "flex shrink-0 gap-2 overflow-x-auto" : "contents"} data-testid={screen ? "tile-strip" : undefined}>
+          <div className={`relative overflow-hidden rounded-2xl bg-brand-800 ring-2 ring-cloud/60 ${tile}`}>
+            {stream && camOn ? <video ref={video} autoPlay muted playsInline className="size-full -scale-x-100 object-cover" />
+              : <div className="grid size-full place-items-center text-3xl font-semibold text-slate-300">{initials(me)}</div>}
+            <span className="absolute bottom-2 start-2 rounded-md bg-black/50 px-2 py-0.5 text-xs" dir="auto">{me} ({t("you")})</span>
+          </div>
+          {others.map((n) => (
+            <div key={n} className={`relative grid place-items-center rounded-2xl bg-brand-800/70 font-semibold text-slate-400 ${tile} ${screen ? "text-lg" : "text-2xl"}`}>
+              {initials(n)}
+              <span className="absolute bottom-2 start-2 max-w-[90%] truncate rounded-md bg-black/40 px-2 py-0.5 text-xs font-normal text-slate-200" dir="auto">{n}</span>
+            </div>
+          ))}
+        </div>
       </div>
       {noCam && <p className="px-4 pb-2 text-center text-sm text-slate-300">{t("Camera not available. Allow camera access in your browser to see yourself.")}</p>}
       <div className="flex justify-center gap-3 border-t border-white/10 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">

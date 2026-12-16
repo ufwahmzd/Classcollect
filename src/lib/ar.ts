@@ -1082,4 +1082,9 @@ export const AR: Record<string, string> = {
   "{n} min ago": "منذ {n} دقيقة",
   "You're marked present": "تم تسجيل حضورك",
   "You're marked late": "تم تسجيلك متأخرًا",
+  "Share screen": "مشاركة الشاشة",
+  "Stop sharing": "إيقاف المشاركة",
+  "You're sharing your screen": "أنت تشارك شاشتك",
+  "To share your screen, start the class from a computer (Chrome, Edge, Firefox or Safari).": "لمشاركة شاشتك، ابدأ المحاضرة من كمبيوتر (Chrome أو Edge أو Firefox أو Safari).",
+  "Couldn't share your screen. Allow screen sharing in your browser and try again.": "تعذرت مشاركة الشاشة. اسمح بمشاركة الشاشة في المتصفح وحاول مرة أخرى.",
 };

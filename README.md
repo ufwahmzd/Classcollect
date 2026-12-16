@@ -197,6 +197,12 @@ portal):
   their portal. Joining marks them present (late after 15 minutes) in the
   group's normal attendance. Only students enrolled in that group who are
   allowed to see its course material can join; others see **Pay to join**.
+- **Screen sharing:** on a computer, the instructor taps **Share screen** at
+  the top of the class to show slides, a document or any window; the screen
+  fills the room for everyone and the cameras move to a strip underneath.
+  **Stop sharing** (or the browser's own stop button) ends it. Only the
+  instructor gets the button; phone browsers can't share their screen, so on a
+  phone the instructor sees a note to use a computer instead.
 - Rooms have unguessable names and each person gets a pass that only works
   for their own class, signed on the server.
 - In the demo, joining opens a practice room with your own camera.
