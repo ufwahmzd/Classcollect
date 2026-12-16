@@ -126,6 +126,11 @@
   .table td { @apply border-t border-slate-100 px-4 py-3 align-middle dark:border-slate-800; }
   .table tbody tr:hover { @apply bg-slate-50/60 dark:bg-slate-800/30; }
   .num, .table th.num { @apply text-end tabular-nums whitespace-nowrap; }
+  /* Phones: text columns keep a readable width and the table scrolls
+     sideways, instead of squeezing a few words onto each line. */
+  @media (max-width: 639px) {
+    .table td:not(.num):not(.whitespace-nowrap) { min-width: 10rem; }
+  }
 
   .chip {
     @apply inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-700

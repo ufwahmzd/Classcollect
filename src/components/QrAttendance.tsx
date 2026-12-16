@@ -86,10 +86,13 @@ export function TeacherAttendance({ groups }: { groups: Group[] }) {
   return (
     <div className="card mt-6" data-testid="qr-attendance">
       <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
-        <div className="grid size-9 place-items-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/10"><QrCode size={18} /></div>
-        <div className="min-w-0 flex-1">
-          <h2 className="font-semibold">{t("Take attendance with a QR code")}</h2>
-          <p className="text-sm text-slate-500">{t("Show the QR in class. Students scan it from their portal and are marked present.")}</p>
+        {/* The heading keeps a readable width; the settings wrap below it on phones. */}
+        <div className="flex min-w-[min(100%,16rem)] flex-1 items-start gap-3">
+          <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/10"><QrCode size={18} /></div>
+          <div className="min-w-0 flex-1">
+            <h2 className="font-semibold">{t("Take attendance with a QR code")}</h2>
+            <p className="text-sm text-slate-500">{t("Show the QR in class. Students scan it from their portal and are marked present.")}</p>
+          </div>
         </div>
         <label className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
           <MapPin size={15} />{t("Location check")}
@@ -109,11 +112,11 @@ export function TeacherAttendance({ groups }: { groups: Group[] }) {
         <ul>
           {todays.map((c) => (
             <li key={c.groupId + c.start} className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-3 last:border-0 dark:border-slate-800">
-              <div className="min-w-0 flex-1">
-                <div className="truncate font-medium" dir="auto">{c.course} · {c.group}</div>
+              <div className="min-w-[min(100%,16rem)] flex-1">
+                <div className="font-medium [overflow-wrap:anywhere]" dir="auto">{c.course} · {c.group}</div>
                 <div className="text-sm text-slate-500" dir="auto">{t("Today")} · {time(c.start)} – {time(c.end)}{c.room && <> · {c.room}</>}</div>
               </div>
-              <button className="btn-primary btn-sm" disabled={!!busy} onClick={() => start(c.groupId)}>
+              <button className="btn-primary btn-sm max-sm:w-full" disabled={!!busy} onClick={() => start(c.groupId)}>
                 <QrCode size={15} />{busy === c.groupId ? (locating ? t("Finding your location…") : t("Starting…")) : t("Start QR attendance")}
               </button>
             </li>
@@ -124,11 +127,11 @@ export function TeacherAttendance({ groups }: { groups: Group[] }) {
       )}
       {others.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 px-5 py-4">
-          <select className="input min-w-0 flex-1 sm:max-w-sm" value={other} onChange={(e) => setOther(e.target.value)} aria-label={t("Another group")}>
+          <select className="input min-w-[min(100%,14rem)] flex-1 sm:max-w-sm" value={other} onChange={(e) => setOther(e.target.value)} aria-label={t("Another group")}>
             <option value="">{t("Another group…")}</option>
             {others.map((g) => <option key={g.id} value={g.id}>{courseOf(g)} · {g.name}</option>)}
           </select>
-          <button className="btn-secondary btn-sm" disabled={!other || !!busy} onClick={() => start(other)}><QrCode size={15} />{t("Start QR attendance")}</button>
+          <button className="btn-secondary btn-sm max-sm:w-full" disabled={!other || !!busy} onClick={() => start(other)}><QrCode size={15} />{t("Start QR attendance")}</button>
         </div>
       )}
       {radius > 0 && <p className="px-5 pb-4 text-xs text-slate-500">{t("Start the QR from the classroom: students must be within {n} m of where you are. Their location is only checked, never saved.", { n: radius })}</p>}
