@@ -37,11 +37,13 @@
       #splash .sp-logo { animation: sp-pop .6s cubic-bezier(.2,.9,.3,1.2) both, sp-float 2.4s ease-in-out .6s infinite; }
       #splash .sp-name { font-size: 22px; font-weight: 700; letter-spacing: -.01em; color: #0b1a33; animation: sp-up .5s ease .15s both; }
       #splash .sp-bar { width: 140px; height: 4px; border-radius: 999px; background: #dce6f4; overflow: hidden; animation: sp-up .5s ease .25s both; }
-      #splash .sp-bar::after { content: ""; display: block; width: 40%; height: 100%; border-radius: inherit; background: #1d3f73; animation: sp-slide 1.1s ease-in-out infinite; }
+      #splash .sp-bar::after { content: ""; display: block; width: 100%; height: 100%; border-radius: inherit; background: #1d3f73; transform-origin: left; animation: sp-fill 2.3s cubic-bezier(.4,0,.2,1) .2s both; }
+      [dir="rtl"] #splash .sp-bar::after { transform-origin: right; }
       @keyframes sp-pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
       @keyframes sp-float { 50% { transform: translateY(-4px); } }
       @keyframes sp-up { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
-      @keyframes sp-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+      /* The bar fills once while the loading screen shows (SPLASH_MS in src/App.tsx). */
+      @keyframes sp-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
       /* Always midnight navy with a cloud-white mark. */
       #splash { background: #0b1a33; } #splash .sp-name { color: #f3f6fa; } #splash .sp-bar { background: #1d3f73; } #splash .sp-bar::after { background: #b9cbe6; } #splash .sp-logo rect { fill: #f3f6fa; } #splash .sp-logo path { stroke: #0b1a33; } #splash .sp-logo circle { fill: #0b1a33; }
       @media (prefers-reduced-motion: reduce) { #splash *, #splash *::after { animation: none !important; } }

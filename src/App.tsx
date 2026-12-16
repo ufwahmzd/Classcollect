@@ -30,12 +30,15 @@ import NewPassword from "./pages/NewPassword";
 import PlatformAdmin, { PlatformStandalone } from "./pages/platform/Platform";
 import { LogoMark } from "./components/Logo";
 
-/** Fade out the loading screen from index.html. It stays at least ~0.8s from page start so it doesn't flash. */
+/** How long the loading screen stays at least, from page start (its bar fills in this time). */
+const SPLASH_MS = 2500;
+
+/** Fade out the loading screen from index.html, once it has been shown for SPLASH_MS. */
 function hideSplash() {
   const el = document.getElementById("splash");
   if (!el || el.dataset.hiding) return;
   el.dataset.hiding = "1";
-  const wait = Math.max(0, 800 - performance.now());
+  const wait = Math.max(0, SPLASH_MS - performance.now());
   window.setTimeout(() => {
     el.classList.add("splash-hide");
     window.setTimeout(() => el.remove(), 400);
