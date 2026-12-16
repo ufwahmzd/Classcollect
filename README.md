@@ -187,6 +187,20 @@ portal):
 - **Remove a staff member** or **Revoke access** for a student and they lose
   access straight away. Emails that weren't invited can't sign up.
 
+**Online classes** (video inside the app):
+
+- **Instructors:** on the Today page, **Start online class** for one of their
+  groups. The class opens inside ClassCollect with camera, microphone, screen
+  sharing and chat; the instructor is the host and **End class** closes it for
+  everyone.
+- **Students:** while a class is live, a **Join** banner shows at the top of
+  their portal. Joining marks them present (late after 15 minutes) in the
+  group's normal attendance. Only students enrolled in that group who are
+  allowed to see its course material can join; others see **Pay to join**.
+- Rooms have unguessable names and each person gets a pass that only works
+  for their own class, signed on the server.
+- In the demo, joining opens a practice room with your own camera.
+
 **Everywhere:** full Arabic right-to-left layout, dark mode, and a layout
 that works on phones.
 
@@ -276,6 +290,30 @@ ClassCollect is tested with a center of 3,200 students, 150 groups, 7,000 paymen
    account) and open the **ClassCollect admin** page. Under **Payment
    settings** enter your InstaPay address; until then owners see "Paying for a
    plan online isn't available yet".
+
+### Online classes (Jitsi as a Service)
+
+The video runs on Jitsi as a Service (JaaS) from 8x8. Its free plan covers
+25 people a month who join a class; after that it is paid per person per
+month (see jaas.8x8.vc for prices). Until it is set up, **Start online class**
+says online classes aren't set up yet.
+
+1. Sign up at **jaas.8x8.vc** and open your app's dashboard. Note the
+   **AppID** (starts with `vpaas-magic-cookie-`).
+2. Under **API keys**, click **Add API key**, generate a key pair, and
+   download the private key file. Note the key's **ID** (it looks like
+   `vpaas-magic-cookie-…/a1b2c3`).
+3. In Supabase, open **Edge Functions → Secrets** and add:
+   - `JAAS_APP_ID`: the AppID
+   - `JAAS_KEY_ID`: the API key ID
+   - `JAAS_PRIVATE_KEY`: the whole contents of the private key file
+4. The `video-join` function in `supabase/functions/video-join` must be
+   deployed (Edge Functions → Deploy, or `supabase functions deploy video-join
+   --no-verify-jwt`). It checks the person with the database, so its own JWT
+   check is off.
+
+Never put the private key in the app's code or in `.env` files: it only lives
+in Supabase's secrets.
 
 After you push, the site rebuilds and **Create account** appears on the
 sign-in page. To try it on your computer instead, put the same lines in

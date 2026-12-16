@@ -9,6 +9,7 @@ import { Badge, Empty, Hero, PageHeader, StatCard, Tabs, greeting } from "../../
 import { Shell, type NavGroup } from "../../components/Layout";
 import { TeacherCourse } from "../../components/Materials";
 import { TeacherAttendance } from "../../components/QrAttendance";
+import { TeacherLive } from "../../components/LiveClass";
 import { MonthPicker } from "../../components/Reports";
 import { Timetable, timetableFor } from "../../components/Timetable";
 import type { Instructor } from "../../lib/types";
@@ -212,6 +213,7 @@ export function TeacherToday() {
         <StatCard label={t("Reports this month")} value={`${num(reportsThisMonth)}/${num(students.length)}`} icon={<FileBarChart size={20} />} tone="sky"
           hint={t("Hours this month: {h}", { h: hoursText(minutes, t) })} />
       </div>
+      {groups.length > 0 && <TeacherLive groups={groups} />}
       {groups.length > 0 && <TeacherAttendance groups={groups} />}
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <div className="card min-w-0">

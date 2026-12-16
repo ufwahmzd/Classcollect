@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { StudentLiveBanner } from "./LiveClass";
 import {
   LayoutGrid, Users, BookOpen, CalendarCheck, Wallet, CalendarClock, Receipt, BarChart3,
   GraduationCap, CalendarRange, Settings, LogOut, Menu, X, Languages, Moon, Sun, Loader2, CloudCheck, ShieldCheck, WifiOff, Library, Search, MessageCircle, type LucideIcon,
@@ -117,6 +118,7 @@ export function Shell({ title, subtitle, groups, footer, person, tabs, search, s
   searchHint?: string;
 }) {
   const { t } = useI18n();
+  const user = useUser();
   const [open, setOpen] = useState(false);
   const [cmd, setCmd] = useState(false);
   const loc = useLocation();
@@ -204,6 +206,7 @@ export function Shell({ title, subtitle, groups, footer, person, tabs, search, s
         </div>
       </header>
       <main className="mx-auto max-w-7xl px-4 pt-6 pb-28 sm:px-6 sm:pt-8 lg:px-10 lg:pb-10">
+        {user?.kind === "student" && <StudentLiveBanner />}
         <div key={loc.pathname} className="page-enter">
           <Outlet />
         </div>
