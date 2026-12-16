@@ -187,6 +187,25 @@ export type CheckInResult =
   | { ok: false; reason: "wrong" | "slow_down" | "not_open" | "need_location" | "rough_location" }
   | { ok: false; reason: "too_far"; distance: number };
 
+/** A live online class (video) for one group, as the app sees it. */
+export interface LiveClass {
+  id: string;
+  groupId: string;
+  date: string;
+  startedAt: string; // ISO time
+  on: boolean;
+  /** Students marked present or late so far. */
+  joined: number;
+  /** Students only: whether they may come in (paid rule, like course material). */
+  open?: boolean;
+}
+
+/** Joining a live class: a Jitsi pass, the practice room (demo), or why not. */
+export type LiveJoin =
+  | { ok: true; kind: "jitsi"; domain: string; room: string; jwt: string; moderator: boolean; subject: string; mark: AttendanceMark | null; live: LiveClass }
+  | { ok: true; kind: "demo"; moderator: boolean; subject: string; mark: AttendanceMark | null; live: LiveClass }
+  | { ok: false; reason: "not_live" | "locked" | "not_configured" };
+
 /** A point from the phone's location, with how precise it is in metres. */
 export interface Spot {
   lat: number;

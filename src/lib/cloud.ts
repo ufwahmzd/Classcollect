@@ -3,8 +3,8 @@
 // environment (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY, see .env.production);
 // without them the app runs as a demo only.
 
-import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
-import type { Billing, Center, Db, FileRef, InstaPaySettings, Material, PlanId, Platform, User, QrState, CheckInResult, Spot, ReportSummary } from "./types";
+import { createClient, FunctionsHttpError, type Session, type SupabaseClient } from "@supabase/supabase-js";
+import type { Billing, Center, Db, FileRef, InstaPaySettings, Material, PlanId, Platform, User, QrState, CheckInResult, Spot, ReportSummary, LiveClass, LiveJoin } from "./types";
 import { emptyDb } from "./seed";
 
 const URL_ = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? "";
@@ -429,6 +429,37 @@ export async function qrCheckIn(code: string, spot?: Spot): Promise<CheckInResul
   const { data, error } = await client().rpc("cc_qr_checkin", { p_code: code, p_lat: spot?.lat ?? null, p_lng: spot?.lng ?? null, p_acc: spot?.acc ?? null });
   if (error) throw error;
   return data as CheckInResult;
+}
+
+// ---------------------------------------------------------------- online classes
+
+export async function liveStart(groupId: string, date: string): Promise<LiveClass> {
+  const { data, error } = await client().rpc("cc_live_start", { p_group: groupId, p_date: date });
+  if (error) throw error;
+  return data as LiveClass;
+}
+export async function liveEnd(id: string): Promise<LiveClass> {
+  const { data, error } = await client().rpc("cc_live_end", { p_id: id });
+  if (error) throw error;
+  return data as LiveClass;
+}
+export async function liveNow(): Promise<LiveClass[]> {
+  const { data, error } = await client().rpc("cc_live_now");
+  if (error) throw error;
+  return (data ?? []) as LiveClass[];
+}
+/** A video pass from the video-join function. */
+export async function liveJoin(groupId: string): Promise<LiveJoin> {
+  const { data, error } = await client().functions.invoke("video-join", { body: { groupId } });
+  if (error) {
+    if (error instanceof FunctionsHttpError) {
+      const body = await error.context.json().catch(() => null);
+      if (body?.error === "not_configured") return { ok: false, reason: "not_configured" };
+      throw new Error(body?.message || "Couldn't open the online class.");
+    }
+    throw error;
+  }
+  return data.ok ? { ...data, kind: "jitsi" } : data;
 }
 
 export async function submitPayment(r: { enrollmentId: string; amount: number; reference: string; senderName: string; paidAt: string }): Promise<string | null> {

@@ -7,14 +7,14 @@
 
 import { useSyncExternalStore } from "react";
 import { produce, setAutoFreeze } from "immer";
-import type { AttendanceMark, Billing, CheckInResult, Db, FileRef, InstaPaySettings, Material, PaidPlan, PlanId, Platform, QrState, ReportSummary, Session, Spot, Submission, SubscriptionRequest, User } from "./types";
+import type { AttendanceMark, Billing, CheckInResult, Db, FileRef, InstaPaySettings, Material, PaidPlan, PlanId, Platform, QrState, LiveClass, LiveJoin, ReportSummary, Session, Spot, Submission, SubscriptionRequest, User } from "./types";
 import { DB_VERSION, demoMaterials, demoTeaching, emptyDb, seedDb } from "./seed";
 import { demoFiles, downloadBlob, fileProblem, fileType, safeName, toRef } from "./files";
 import { addDays, addMonths, today } from "./dates";
 import { hashPassword } from "./hash";
 import * as cloud from "./cloud";
 import { canWrite, roleOf } from "./roles";
-import { activeStudents, cleanReference, instructorGroups, newId, paidForEnrollment, pendingInstaPay, PLANS, round2, studentLimit, subscriptionPeriod } from "./logic";
+import { activeStudents, materialAccess, cleanReference, instructorGroups, newId, paidForEnrollment, pendingInstaPay, PLANS, round2, studentLimit, subscriptionPeriod } from "./logic";
 import { byId } from "./lookup";
 
 // Screens never edit the store's data in place; skip the cost of freezing it.
@@ -1202,4 +1202,116 @@ function distanceM(lat1: number, lng1: number, lat2: number, lng2: number) {
   const r = (x: number) => (x * Math.PI) / 180;
   const a = Math.sin(r(lat2 - lat1) / 2) ** 2 + Math.cos(r(lat1)) * Math.cos(r(lat2)) * Math.sin(r(lng2 - lng1) / 2) ** 2;
   return 2 * 6371000 * Math.asin(Math.sqrt(a));
+}
+
+// ---------------------------------------------------------------- online classes
+
+const LIVE_KEY = "classcollect.demo.live";
+interface DemoLive { id: string; groupId: string; date: string; sessionId: string; startedAt: number; endedAt?: number }
+const LIVE_FOR = 4 * 3600_000;
+function demoLives(): DemoLive[] {
+  try { return JSON.parse(localStorage.getItem(LIVE_KEY) || "[]") as DemoLive[]; } catch { return []; }
+}
+function saveDemoLives(list: DemoLive[]) {
+  localStorage.setItem(LIVE_KEY, JSON.stringify(list.filter((l) => Date.now() - l.startedAt < 2 * 86400_000)));
+}
+const demoLiveOn = (l: DemoLive, t = Date.now()) => !l.endedAt && t - l.startedAt <= LIVE_FOR;
+function demoLiveJson(l: DemoLive): LiveClass {
+  const marks = byId(state.db.sessions, l.sessionId)?.marks ?? {};
+  return { id: l.id, groupId: l.groupId, date: l.date, startedAt: new Date(l.startedAt).toISOString(), on: demoLiveOn(l),
+    joined: Object.values(marks).filter((m) => m === "present" || m === "late").length };
+}
+const groupName = (groupId: string) => byId(state.db.groups, groupId)?.name ?? "";
+
+/** An instructor starts (or goes back to) today's online class for a group. */
+export async function startLiveClass(groupId: string): Promise<LiveClass | string> {
+  const u = state.user;
+  if (u?.kind !== "instructor") return "Only instructors start online classes.";
+  if (!myGroups().includes(groupId)) return "You don't teach this group.";
+  const date = today();
+  try {
+    if (state.mode === "cloud") return await cloud.liveStart(groupId, date);
+    const list = demoLives();
+    const open = list.find((l) => l.groupId === groupId && demoLiveOn(l));
+    if (open) return demoLiveJson(open);
+    let session = state.db.sessions.find((s) => s.groupId === groupId && s.date === date);
+    if (!session) {
+      session = { id: newId("ses"), groupId, date, marks: {} };
+      const draft = structuredClone(state.db);
+      draft.sessions.push(session);
+      set({ db: draft });
+      saveDemo(draft);
+    }
+    const l: DemoLive = { id: newId("live"), groupId, date, sessionId: session.id, startedAt: Date.now() };
+    saveDemoLives([...list, l]);
+    return demoLiveJson(l);
+  } catch (e) {
+    return state.mode === "cloud" ? cloud.describeError(e) : OOPS;
+  }
+}
+
+/** The instructor ends the class for everyone. */
+export async function endLiveClass(id: string): Promise<LiveClass | string> {
+  try {
+    if (state.mode === "cloud") {
+      const r = await cloud.liveEnd(id);
+      await reload();
+      return r;
+    }
+    const list = demoLives();
+    const l = list.find((x) => x.id === id);
+    if (!l || !myGroups().includes(l.groupId)) return OOPS;
+    l.endedAt ??= Date.now();
+    saveDemoLives(list);
+    return demoLiveJson(l);
+  } catch (e) {
+    return state.mode === "cloud" ? cloud.describeError(e) : OOPS;
+  }
+}
+
+/** Online classes running now for the signed-in instructor or student. */
+export async function liveClassesNow(): Promise<LiveClass[] | string> {
+  const u = state.user;
+  try {
+    if (state.mode === "cloud") return u?.kind === "instructor" || u?.kind === "student" ? await cloud.liveNow() : [];
+    const lives = demoLives().filter((l) => demoLiveOn(l));
+    if (u?.kind === "instructor") return lives.filter((l) => myGroups().includes(l.groupId)).map(demoLiveJson);
+    if (u?.kind === "student") {
+      return lives.flatMap((l) => {
+        const e = state.db.enrollments.find((x) => x.studentId === u.studentId && x.groupId === l.groupId && x.status === "active");
+        return e ? [{ ...demoLiveJson(l), open: materialAccess(state.db, e).open }] : [];
+      });
+    }
+    return [];
+  } catch (e) {
+    return state.mode === "cloud" ? cloud.describeError(e) : OOPS;
+  }
+}
+
+/** Come into a group's live class: a video pass (or the demo's practice room). Students are marked present, or late after 15 minutes. */
+export async function joinLiveClass(groupId: string): Promise<LiveJoin | string> {
+  const u = state.user;
+  try {
+    if (state.mode === "cloud") {
+      const r = await cloud.liveJoin(groupId);
+      if (r.ok && u?.kind === "student") void reload();
+      return r;
+    }
+    const l = demoLives().find((x) => x.groupId === groupId && demoLiveOn(x));
+    if (!l) return { ok: false, reason: "not_live" };
+    if (u?.kind === "instructor") {
+      if (!myGroups().includes(groupId)) return "You don't teach this group.";
+      return { ok: true, kind: "demo", moderator: true, subject: groupName(groupId), mark: null, live: demoLiveJson(l) };
+    }
+    if (u?.kind !== "student") return "Sign in as an instructor or student to join online classes.";
+    const e = state.db.enrollments.find((x) => x.studentId === u.studentId && x.groupId === groupId && x.status === "active");
+    if (!e) return "You aren't in this group.";
+    if (!materialAccess(state.db, e).open) return { ok: false, reason: "locked" };
+    const cur = byId(state.db.sessions, l.sessionId)?.marks[u.studentId];
+    const mark: AttendanceMark = cur === "present" || cur === "late" ? cur : Date.now() > l.startedAt + 15 * 60_000 ? "late" : "present";
+    if (cur !== mark) demoSetMarks(l.sessionId, (s) => { s.marks[u.studentId] = mark; });
+    return { ok: true, kind: "demo", moderator: false, subject: groupName(groupId), mark, live: demoLiveJson(l) };
+  } catch (e) {
+    return state.mode === "cloud" ? cloud.describeError(e) : OOPS;
+  }
 }

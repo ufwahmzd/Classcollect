@@ -1922,3 +1922,167 @@ grant execute on function public.cc_clock(boolean) to authenticated;
 grant execute on function public.cc_save_scores(text, jsonb) to authenticated;
 grant execute on function public.cc_save_report(jsonb) to authenticated;
 grant execute on function public.cc_is_time(text) to authenticated;
+
+-- ---------------------------------------------------------------- online classes
+-- An instructor starts a live video class for one of their groups; enrolled
+-- students who may open the course (the same paid rule as course material)
+-- see "Join" in the portal. Joining marks them present, or late after 15
+-- minutes. The video itself runs on Jitsi: the video-join function asks
+-- cc_live_join who may come in, then hands out a signed pass for the room.
+create table if not exists public.live_classes (
+  id text primary key,
+  center_id uuid not null references public.centers (id) on delete cascade,
+  group_id text not null,
+  date date not null,
+  session_id text not null,
+  room text not null,
+  instructor_id text not null,
+  started_at timestamptz not null default now(),
+  ended_at timestamptz
+);
+create index if not exists live_classes_open on public.live_classes (center_id, group_id) where ended_at is null;
+alter table public.live_classes enable row level security;
+-- No policies: only the functions below read or change it.
+
+-- A class left running closes by itself after 4 hours.
+create or replace function public.cc_live_on(l public.live_classes) returns boolean
+language sql stable set search_path = '' as $$ select l.ended_at is null and now() <= l.started_at + interval '4 hours' $$;
+
+create or replace function public.cc_live_json(l public.live_classes) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('id', l.id, 'groupId', l.group_id, 'date', l.date,
+    'startedAt', to_char(l.started_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+    'on', public.cc_live_on(l),
+    'joined', (select count(*) from public.records r, jsonb_each_text(r.data -> 'marks') x
+               where r.center_id = l.center_id and r.collection = 'sessions' and r.id = l.session_id and x.value in ('present', 'late')))
+$$;
+
+-- The instructor starts (or goes back to) today's online class for a group.
+create or replace function public.cc_live_start(p_group text, p_date date) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  m public.memberships := public.cc_me_instructor();
+  l public.live_classes;
+  sid text;
+begin
+  if m.user_id is null then raise exception 'CC_FORBIDDEN: only instructors start online classes'; end if;
+  if not (p_group = any (public.cc_teacher_groups(m.center_id, m.record_id))) then
+    raise exception 'CC_FORBIDDEN: you don''t teach this group';
+  end if;
+  if p_date is null or abs(p_date - current_date) > 1 then raise exception 'CC_INVALID: date'; end if;
+  delete from public.live_classes where started_at < now() - interval '7 days';
+  select * into l from public.live_classes x where x.center_id = m.center_id and x.group_id = p_group and public.cc_live_on(x)
+    order by started_at desc limit 1;
+  if found then return public.cc_live_json(l); end if;
+  select r.id into sid from public.records r where r.center_id = m.center_id and r.collection = 'sessions'
+    and r.group_id = p_group and r.data ->> 'date' = p_date::text limit 1;
+  if sid is null then
+    sid := 'ses_' || substr(md5(gen_random_uuid()::text), 1, 12);
+    insert into public.records (center_id, collection, id, data) values (m.center_id, 'sessions', sid,
+      jsonb_build_object('id', sid, 'groupId', p_group, 'date', p_date::text, 'marks', '{}'::jsonb));
+  end if;
+  insert into public.live_classes (id, center_id, group_id, date, session_id, room, instructor_id)
+    values ('live_' || substr(md5(gen_random_uuid()::text), 1, 16), m.center_id, p_group, p_date, sid,
+            'cc' || substr(md5(gen_random_uuid()::text || clock_timestamp()::text), 1, 24), m.record_id)
+    returning * into l;
+  return public.cc_live_json(l);
+end $$;
+
+-- The instructor ends the class; students can no longer join.
+create or replace function public.cc_live_end(p_id text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  m public.memberships := public.cc_me_instructor();
+  l public.live_classes;
+begin
+  if m.user_id is null then raise exception 'CC_FORBIDDEN: only instructors end online classes'; end if;
+  select * into l from public.live_classes where id = p_id and center_id = m.center_id;
+  if not found or not (l.group_id = any (public.cc_teacher_groups(m.center_id, m.record_id))) then
+    raise exception 'CC_FORBIDDEN: not your class';
+  end if;
+  update public.live_classes set ended_at = coalesce(ended_at, now()) where id = p_id returning * into l;
+  return public.cc_live_json(l);
+end $$;
+
+-- Online classes running now for the signed-in instructor or student.
+-- Students also see whether they may come in (open) under the course's paid rule.
+create or replace function public.cc_live_now() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  m public.memberships;
+begin
+  select * into m from public.memberships where user_id = auth.uid() and kind in ('instructor', 'student');
+  if not found then return '[]'::jsonb; end if;
+  if m.kind = 'instructor' then
+    return coalesce((select jsonb_agg(public.cc_live_json(l)) from public.live_classes l
+      where l.center_id = m.center_id and public.cc_live_on(l)
+        and l.group_id = any (public.cc_teacher_groups(m.center_id, m.record_id))), '[]'::jsonb);
+  end if;
+  return coalesce((select jsonb_agg(public.cc_live_json(l) || jsonb_build_object('open',
+      public.cc_material_open(m.center_id, m.record_id, jsonb_build_object('courseId', g.data ->> 'courseId', 'groupId', g.id))))
+    from public.live_classes l
+    join public.records g on g.center_id = l.center_id and g.collection = 'groups' and g.id = l.group_id
+    where l.center_id = m.center_id and public.cc_live_on(l)
+      and exists (select 1 from public.records e where e.center_id = l.center_id and e.collection = 'enrollments'
+                  and e.group_id = l.group_id and e.student_id = m.record_id and e.data ->> 'status' = 'active')), '[]'::jsonb);
+end $$;
+
+-- Who is joining which room. Called by the video-join function with the
+-- user's own sign-in, so the rules here decide who gets a video pass.
+-- A student joining is marked present (late after 15 minutes).
+create or replace function public.cc_live_join(p_group text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  m public.memberships;
+  l public.live_classes;
+  g public.records;
+  person text;
+  cur text;
+  mark text;
+begin
+  select * into m from public.memberships where user_id = auth.uid() and kind in ('instructor', 'student');
+  if not found then raise exception 'CC_FORBIDDEN: only instructors and students join online classes'; end if;
+  select * into l from public.live_classes x where x.center_id = m.center_id and x.group_id = p_group and public.cc_live_on(x)
+    order by started_at desc limit 1;
+  if not found then return jsonb_build_object('ok', false, 'reason', 'not_live'); end if;
+  select * into g from public.records where center_id = m.center_id and collection = 'groups' and id = p_group;
+
+  if m.kind = 'instructor' then
+    if not (p_group = any (public.cc_teacher_groups(m.center_id, m.record_id))) then
+      raise exception 'CC_FORBIDDEN: you don''t teach this group';
+    end if;
+    select r.data ->> 'name' into person from public.records r where r.center_id = m.center_id and r.collection = 'instructors' and r.id = m.record_id;
+    return jsonb_build_object('ok', true, 'room', l.room, 'moderator', true, 'name', coalesce(person, 'Instructor'),
+      'userId', m.record_id, 'subject', coalesce(g.data ->> 'name', ''), 'live', public.cc_live_json(l));
+  end if;
+
+  if not exists (select 1 from public.records e where e.center_id = m.center_id and e.collection = 'enrollments'
+      and e.group_id = p_group and e.student_id = m.record_id and e.data ->> 'status' = 'active') then
+    raise exception 'CC_FORBIDDEN: you aren''t in this group';
+  end if;
+  if not public.cc_material_open(m.center_id, m.record_id, jsonb_build_object('courseId', g.data ->> 'courseId', 'groupId', g.id)) then
+    return jsonb_build_object('ok', false, 'reason', 'locked');
+  end if;
+  select r.data ->> 'name' into person from public.records r where r.center_id = m.center_id and r.collection = 'students' and r.id = m.record_id;
+  select r.data -> 'marks' ->> m.record_id into cur from public.records r
+    where r.center_id = l.center_id and r.collection = 'sessions' and r.id = l.session_id for update;
+  mark := case when cur in ('present', 'late') then cur
+               when now() > l.started_at + interval '15 minutes' then 'late' else 'present' end;
+  if cur is distinct from mark then
+    update public.records set data = jsonb_set(data, array['marks', m.record_id], to_jsonb(mark))
+      where center_id = l.center_id and collection = 'sessions' and id = l.session_id;
+  end if;
+  return jsonb_build_object('ok', true, 'room', l.room, 'moderator', false, 'name', coalesce(person, 'Student'),
+    'userId', m.record_id, 'subject', coalesce(g.data ->> 'name', ''), 'mark', mark, 'live', public.cc_live_json(l));
+end $$;
+
+revoke all on function public.cc_live_on(public.live_classes) from public, anon, authenticated;
+revoke all on function public.cc_live_json(public.live_classes) from public, anon, authenticated;
+revoke all on function public.cc_live_start(text, date) from public, anon;
+revoke all on function public.cc_live_end(text) from public, anon;
+revoke all on function public.cc_live_now() from public, anon;
+revoke all on function public.cc_live_join(text) from public, anon;
+grant execute on function public.cc_live_start(text, date) to authenticated;
+grant execute on function public.cc_live_end(text) to authenticated;
+grant execute on function public.cc_live_now() to authenticated;
+grant execute on function public.cc_live_join(text) to authenticated;
