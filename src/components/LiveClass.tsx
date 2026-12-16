@@ -4,6 +4,7 @@
 // joining opens a practice room with your own camera.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { Video, VideoOff, Mic, MicOff, PhoneOff, Radio, Lock, X } from "lucide-react";
 import { useDb, useUser, endLiveClass, joinLiveClass, liveClassesNow, startLiveClass } from "../lib/store";
@@ -219,27 +220,34 @@ export function LiveRoom({ join, onLeave, onEnd }: { join: Joined; onLeave: () =
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = prev; };
   }, []);
-  return (
-    <div className="fixed inset-0 z-[60] flex flex-col bg-brand-900 text-cloud" role="dialog" aria-modal="true" aria-label={t("Online class")} data-testid="live-room">
-      <div className="flex flex-wrap items-center gap-3 border-b border-white/10 px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        <span className="flex items-center gap-1.5 rounded-full bg-red-600 px-2.5 py-0.5 text-xs font-semibold text-white"><Radio size={12} />{t("Live")}</span>
-        <div className="min-w-0 flex-1">
-          <div className="truncate font-semibold" dir="auto">{course}</div>
-          <div className="truncate text-xs text-slate-300" dir="auto">{group}{join.mark && <> · {t(join.mark === "late" ? "You're marked late" : "You're marked present")}</>}</div>
+  // Rendered on <body>: inside the page it would sit under the app's top and
+  // bottom bars, because the page's slide-in animation traps fixed elements.
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex h-[100dvh] flex-col bg-brand-900 text-cloud" role="dialog" aria-modal="true" aria-label={t("Online class")} data-testid="live-room">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-white/10 px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+        <div className="flex min-w-0 basis-full items-center gap-3 sm:flex-1 sm:basis-0">
+          <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-red-600 px-2.5 py-0.5 text-xs font-semibold text-white"><Radio size={12} />{t("Live")}</span>
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-semibold" dir="auto">{course}</div>
+            <div className="truncate text-xs text-slate-300" dir="auto">{group}{join.mark && <> · {t(join.mark === "late" ? "You're marked late" : "You're marked present")}</>}</div>
+          </div>
         </div>
-        {join.moderator && onEnd && (
-          <button className="btn-sm rounded-xl bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-700" onClick={onEnd} data-testid="live-end-all">
-            <PhoneOff size={15} className="me-1 inline" />{t("End for everyone")}
+        <div className="flex flex-1 justify-end gap-2 sm:flex-none">
+          {join.moderator && onEnd && (
+            <button className="flex-1 rounded-xl bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-700 sm:flex-none" onClick={onEnd} data-testid="live-end-all">
+              <PhoneOff size={15} className="me-1 inline" />{t("End for everyone")}
+            </button>
+          )}
+          <button className="flex-1 rounded-xl border border-white/20 px-3 py-1.5 text-sm hover:bg-white/10 sm:flex-none" onClick={onLeave} data-testid="live-leave">
+            <X size={15} className="me-1 inline" />{t("Leave")}
           </button>
-        )}
-        <button className="btn-sm rounded-xl border border-white/20 px-3 py-1.5 text-sm hover:bg-white/10" onClick={onLeave} data-testid="live-leave">
-          <X size={15} className="me-1 inline" />{t("Leave")}
-        </button>
+        </div>
       </div>
       <div className="relative min-h-0 flex-1">
         {join.kind === "jitsi" ? <JitsiFrame join={join} lang={lang} onLeave={onLeave} /> : <PracticeRoom join={join} />}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -296,14 +304,14 @@ function PracticeRoom({ join }: { join: Joined }) {
   return (
     <div className="flex h-full flex-col">
       <p className="bg-amber-400/15 px-4 py-2 text-center text-sm text-amber-200" data-testid="practice-note">{t("Demo practice room: this shows your own camera only. With real accounts, everyone in the class sees and hears each other.")}</p>
-      <div className="grid min-h-0 flex-1 auto-rows-fr grid-cols-2 gap-2 overflow-auto p-3 sm:grid-cols-3">
-        <div className="relative overflow-hidden rounded-2xl bg-brand-800 ring-2 ring-cloud/60">
+      <div className="grid min-h-0 flex-1 content-start grid-cols-2 gap-2 overflow-auto p-3 sm:grid-cols-3">
+        <div className="relative aspect-[3/4] overflow-hidden rounded-2xl bg-brand-800 ring-2 ring-cloud/60 sm:aspect-video">
           {stream && camOn ? <video ref={video} autoPlay muted playsInline className="size-full -scale-x-100 object-cover" />
             : <div className="grid size-full place-items-center text-3xl font-semibold text-slate-300">{initials(me)}</div>}
           <span className="absolute bottom-2 start-2 rounded-md bg-black/50 px-2 py-0.5 text-xs" dir="auto">{me} ({t("you")})</span>
         </div>
         {others.map((n) => (
-          <div key={n} className="relative grid place-items-center rounded-2xl bg-brand-800/70 text-2xl font-semibold text-slate-400">
+          <div key={n} className="relative grid aspect-[3/4] place-items-center rounded-2xl bg-brand-800/70 sm:aspect-video text-2xl font-semibold text-slate-400">
             {initials(n)}
             <span className="absolute bottom-2 start-2 rounded-md bg-black/40 px-2 py-0.5 text-xs font-normal text-slate-200" dir="auto">{n}</span>
           </div>
