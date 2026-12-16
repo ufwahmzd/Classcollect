@@ -5,23 +5,21 @@ import tailwindcss from "@tailwindcss/vite";
 /**
  * Security headers for the built site. GitHub Pages can't send custom
  * response headers, so the ones a page can set itself go in <meta> tags:
- * a Content Security Policy (only our own scripts and the video service's
- * run, and the page only talks to our Supabase project and the video service) and a referrer policy.
+ * a Content Security Policy (only our own scripts run, and the page only
+ * talks to our Supabase project) and a referrer policy.
  */
 function securityHeaders(env: Record<string, string>): Plugin {
   const supabase = (env.VITE_SUPABASE_URL ?? "").trim().replace(/\/+$/, "");
   const captcha = (env.VITE_TURNSTILE_SITE_KEY ?? "").trim() ? "https://challenges.cloudflare.com" : "";
-  // Online classes run on Jitsi as a Service: its script, and the video room in a frame.
-  const video = "https://8x8.vc";
   const csp = [
     "default-src 'self'",
-    `script-src 'self' ${video}${captcha ? " " + captcha : ""}`,
+    `script-src 'self'${captcha ? " " + captcha : ""}`,
     // Inline style attributes are used for chart bars and progress widths.
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self'",
-    `connect-src 'self' ${video}${supabase ? ` ${supabase} ${supabase.replace(/^https:/, "wss:")}` : ""}`,
-    `frame-src ${video}${captcha ? " " + captcha : ""}`,
+    `connect-src 'self'${supabase ? ` ${supabase} ${supabase.replace(/^https:/, "wss:")}` : ""}`,
+    `frame-src ${captcha || "'none'"}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

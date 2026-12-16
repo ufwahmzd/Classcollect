@@ -1,7 +1,7 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { CheckCircle2, Printer, Plus, Search, Trash2 } from "lucide-react";
-import { getDb, mutate, useDb } from "../lib/store";
+import { getDb, isZoomUrl, mutate, useDb } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import { addMonths, today } from "../lib/dates";
 import { activeStudents, enrollmentInfo, groupEnrollments, newId, round2, studentLimit } from "../lib/logic";
@@ -419,6 +419,7 @@ export function GroupDialog({ open, onClose, courseId, group }: { open: boolean;
     capacity: String(group?.capacity ?? 16),
     startDate: group?.startDate ?? today(),
     endDate: group?.endDate ?? addMonths(today(), 2),
+    meetingUrl: group?.meetingUrl ?? "",
   });
   const [slots, setSlots] = useState<ClassSlot[]>(group?.schedule ?? [{ day: 0, start: "18:00", end: "20:00" }]);
   const [err, setErr] = useState("");
@@ -426,7 +427,9 @@ export function GroupDialog({ open, onClose, courseId, group }: { open: boolean;
     if (!f.name.trim()) return setErr(t("Name is required."));
     if (f.endDate < f.startDate) return setErr(t("End date must be after the start date."));
     if (slots.some((s) => s.end <= s.start)) return setErr(t("Each class must end after it starts."));
-    const data = { name: f.name.trim(), instructorId: f.instructorId || null, room: f.room.trim(), capacity: Number(f.capacity) || 1, startDate: f.startDate, endDate: f.endDate, schedule: slots };
+    const meetingUrl = f.meetingUrl.trim();
+    if (!isZoomUrl(meetingUrl)) return setErr(t("Paste a Zoom meeting link (it starts with https:// and is on zoom.us)."));
+    const data = { name: f.name.trim(), instructorId: f.instructorId || null, room: f.room.trim(), capacity: Number(f.capacity) || 1, startDate: f.startDate, endDate: f.endDate, schedule: slots, meetingUrl: meetingUrl || undefined };
     if (group) mutate((d) => Object.assign(byId(d.groups, group.id)!, data));
     else mutate((d) => d.groups.push({ id: newId("grp"), courseId, ...data }));
     onClose();
@@ -446,6 +449,12 @@ export function GroupDialog({ open, onClose, courseId, group }: { open: boolean;
         <Field label={t("Capacity")}><input className="input" type="number" min="1" value={f.capacity} onChange={(e) => setF({ ...f, capacity: e.target.value })} /></Field>
         <Field label={t("Start date")}><input className="input" type="date" value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value })} /></Field>
         <Field label={t("End date")}><input className="input" type="date" value={f.endDate} onChange={(e) => setF({ ...f, endDate: e.target.value })} /></Field>
+        <div className="sm:col-span-2">
+          <Field label={t("Zoom meeting link")} hint={t("For online classes. Students only see it while a class is live and they may join.")}>
+            <input className="input" type="url" inputMode="url" dir="ltr" placeholder="https://zoom.us/j/…" maxLength={500} value={f.meetingUrl}
+              onChange={(e) => setF({ ...f, meetingUrl: e.target.value })} data-testid="group-zoom" />
+          </Field>
+        </div>
       </div>
       <div className="mt-5">
         <div className="label">{t("Weekly schedule")}</div>

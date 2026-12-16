@@ -3,7 +3,7 @@
 // environment (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY, see .env.production);
 // without them the app runs as a demo only.
 
-import { createClient, FunctionsHttpError, type Session, type SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
 import type { Billing, Center, Db, FileRef, InstaPaySettings, Material, PlanId, Platform, User, QrState, CheckInResult, Spot, ReportSummary, LiveClass, LiveJoin } from "./types";
 import { emptyDb } from "./seed";
 
@@ -121,6 +121,8 @@ const AUTH_ERRORS: [RegExp, string][] = [
   [/is not in this class/i, "One of these students isn't in this class any more. Your screen has been refreshed."],
   [/not your student/i, "This student isn't in any of your groups."],
   [/CC_INVALID: score/i, "Enter a score between 0 and the maximum."],
+  [/CC_NO_MEETING/i, "Add the group's Zoom link first."],
+  [/CC_INVALID: zoom link/i, "Paste a Zoom meeting link (it starts with https:// and is on zoom.us)."],
   [/CC_FORBIDDEN|row-level security|permission denied/i, "Your role doesn't allow this change. Your screen has been refreshed."],
   [/CC_INVALID/i, "The server refused this change because some details aren't valid. Your screen has been refreshed."],
 ];
@@ -448,18 +450,15 @@ export async function liveNow(): Promise<LiveClass[]> {
   if (error) throw error;
   return (data ?? []) as LiveClass[];
 }
-/** A video pass from the video-join function. */
+/** Joining marks a student present and gives back the group's Zoom link. */
 export async function liveJoin(groupId: string): Promise<LiveJoin> {
-  const { data, error } = await client().functions.invoke("video-join", { body: { groupId } });
-  if (error) {
-    if (error instanceof FunctionsHttpError) {
-      const body = await error.context.json().catch(() => null);
-      if (body?.error === "not_configured") return { ok: false, reason: "not_configured" };
-      throw new Error(body?.message || "Couldn't open the online class.");
-    }
-    throw error;
-  }
-  return data.ok ? { ...data, kind: "jitsi" } : data;
+  const { data, error } = await client().rpc("cc_live_join", { p_group: groupId });
+  if (error) throw error;
+  return data as LiveJoin;
+}
+export async function setMeetingUrl(groupId: string, url: string): Promise<void> {
+  const { error } = await client().rpc("cc_set_meeting_url", { p_group: groupId, p_url: url });
+  if (error) throw error;
 }
 
 export async function submitPayment(r: { enrollmentId: string; amount: number; reference: string; senderName: string; paidAt: string }): Promise<string | null> {
