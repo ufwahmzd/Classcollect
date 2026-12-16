@@ -34,7 +34,7 @@ function appUrl() {
 // saving: installments and payments look up their enrollment's student.
 // paymentRequests comes after payments: approving one needs its payment saved first.
 // submissions come after materials (each answer belongs to a post).
-const COLLECTIONS = ["staff", "instructors", "courses", "groups", "students", "enrollments", "installments", "payments", "sessions", "expenses", "paymentRequests", "materials", "submissions", "shifts", "reports"] as const;
+const COLLECTIONS = ["staff", "instructors", "courses", "groups", "students", "enrollments", "installments", "payments", "sessions", "expenses", "paymentRequests", "materials", "submissions", "shifts", "reports", "reminders"] as const;
 type Collection = (typeof COLLECTIONS)[number];
 type Row = { id: string };
 
@@ -521,16 +521,23 @@ export function isEmpty(c: Changes) {
 
 export async function save(ch: Changes) {
   const c = client();
+  // Big changes (an import, a restore) go in parts, so each request stays
+  // well inside the database's time limit for one statement.
+  const PART = 500;
   for (const u of ch.upserts) {
-    const { error } = await c.from("records").upsert(
-      u.rows.map((r) => ({ center_id: centerId, collection: u.collection, id: r.id, data: r })),
-    );
-    if (error) throw error;
+    for (let i = 0; i < u.rows.length; i += PART) {
+      const { error } = await c.from("records").upsert(
+        u.rows.slice(i, i + PART).map((r) => ({ center_id: centerId, collection: u.collection, id: r.id, data: r })),
+      );
+      if (error) throw error;
+    }
   }
   // Children before parents (payments before enrollments, and so on).
   for (const d of [...ch.deletes].reverse()) {
-    const { error } = await c.from("records").delete().eq("center_id", centerId).eq("collection", d.collection).in("id", d.ids);
-    if (error) throw error;
+    for (let i = 0; i < d.ids.length; i += 200) {
+      const { error } = await c.from("records").delete().eq("center_id", centerId).eq("collection", d.collection).in("id", d.ids.slice(i, i + 200));
+      if (error) throw error;
+    }
   }
   // The center last, so a refused payment doesn't advance the receipt number.
   if (ch.center) {

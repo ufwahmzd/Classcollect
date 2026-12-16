@@ -9,8 +9,11 @@ import type { Lang, Role } from "../lib/types";
 import { PageHeader, Tabs, Field, Badge, Modal, confirmDialog } from "../components/ui";
 import { SubscriptionTab } from "../components/Subscription";
 import { byId } from "../lib/lookup";
+import { DEFAULT_TEMPLATES, fillTemplate } from "../lib/reminders";
+import type { ReminderKind } from "../lib/types";
+import { DataTab } from "../components/DataTools";
 
-type Tab = "center" | "staff" | "subscription";
+type Tab = "center" | "staff" | "subscription" | "reminders" | "data";
 const ROLES: Role[] = ["owner", "admin", "accountant", "receptionist"];
 const ROLE_HELP: Record<Role, string> = {
   owner: "Full access, including billing and staff",
@@ -29,11 +32,14 @@ export default function SettingsPage() {
       <div className="card">
         <Tabs value={tab} onChange={(k) => setParams({ tab: k })} tabs={[
           { key: "center", label: t("Center") }, { key: "staff", label: t("Staff & roles") }, { key: "subscription", label: t("Subscription") },
+          { key: "reminders", label: t("Reminders") }, { key: "data", label: t("Import & backup") },
         ]} />
         <div className="p-5">
           {tab === "center" && <CenterSettings />}
           {tab === "staff" && <StaffSettings />}
           {tab === "subscription" && <SubscriptionTab />}
+          {tab === "reminders" && <ReminderSettings />}
+          {tab === "data" && <DataTab />}
         </div>
       </div>
     </>
@@ -244,5 +250,44 @@ function InviteStaff({ onClose }: { onClose: () => void }) {
           : "In this demo no email is sent; the person is added as invited.")}</p>
       </div>
     </Modal>
+  );
+}
+
+const REMINDER_KINDS: { kind: ReminderKind; label: string; vars: string }[] = [
+  { kind: "due", label: "Installment due soon", vars: "{name} {center} {amount} {course} {group} {due}" },
+  { kind: "overdue", label: "Overdue installment", vars: "{name} {center} {amount} {course} {group} {due} {days}" },
+  { kind: "class", label: "Class tomorrow", vars: "{name} {center} {course} {group} {date} {time} {room}" },
+];
+
+/** The WhatsApp messages sent from the Reminders page. Empty = the default. */
+function ReminderSettings() {
+  const db = useDb();
+  const { t, lang } = useI18n();
+  const [f, setF] = useState<Partial<Record<ReminderKind, string>>>({ ...db.center.reminderTemplates });
+  const [saved, setSaved] = useState(false);
+  const sample = { name: "Dina", center: db.center.name, amount: "EGP 1,500", course: "General English B1", group: "GE-B1 Evening", due: "20 Dec 2026", days: 4, date: "17 Dec 2026", time: "6:00 PM", room: lang === "ar" ? "، قاعة 2" : ", room 2" };
+  const save = () => {
+    const clean: Partial<Record<ReminderKind, string>> = {};
+    for (const k of ["due", "overdue", "class"] as const) if (f[k]?.trim()) clean[k] = f[k]!.trim().slice(0, 1000);
+    mutate((d) => { d.center.reminderTemplates = clean; });
+    setSaved(true);
+  };
+  return (
+    <div className="max-w-2xl space-y-5">
+      <p className="text-sm text-slate-600 dark:text-slate-300">{t("These messages are typed into WhatsApp for you on the Reminders page. Words in {braces} are filled in for each student. Leave a box empty to use the standard message.")}</p>
+      {REMINDER_KINDS.map(({ kind, label, vars }) => (
+        <Field key={kind} label={t(label)} hint={<span dir="ltr">{vars}</span>}>
+          <textarea className="input" rows={3} dir="auto" maxLength={1000} placeholder={DEFAULT_TEMPLATES[lang][kind]} value={f[kind] ?? ""} data-testid={`template-${kind}`}
+            onChange={(e) => { setF({ ...f, [kind]: e.target.value }); setSaved(false); }} />
+          <div className="mt-2 rounded-xl bg-emerald-50 p-3 text-sm text-slate-700 dark:bg-emerald-500/10 dark:text-slate-200" dir="auto">
+            {fillTemplate(f[kind]?.trim() || DEFAULT_TEMPLATES[lang][kind], sample)}
+          </div>
+        </Field>
+      ))}
+      <div className="flex items-center gap-3">
+        <button className="btn-primary" onClick={save}>{t("Save messages")}</button>
+        {saved && <span className="flex items-center gap-1 text-sm text-emerald-600"><Check size={16} />{t("Saved")}</span>}
+      </div>
+    </div>
   );
 }

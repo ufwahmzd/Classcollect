@@ -256,6 +256,7 @@ export function seedDb(): Db {
     submissions,
     shifts: teaching.shifts,
     reports: [],
+    reminders: [],
   };
 }
 
@@ -324,6 +325,6 @@ export function emptyDb(): Db {
     center: { name: "", address: "", phone: "", plan: "free", defaultLang: "en", receiptFooter: "", nextReceiptNo: 1 },
     staff: [], instructors: [], courses: [], groups: [], students: [],
     enrollments: [], installments: [], payments: [], sessions: [], expenses: [], paymentRequests: [], materials: [], submissions: [],
-    shifts: [], reports: [],
+    shifts: [], reports: [], reminders: [],
   };
 }

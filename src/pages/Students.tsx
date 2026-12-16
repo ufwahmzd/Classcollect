@@ -1,7 +1,8 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Pencil, Trash2 } from "lucide-react";
-import { mutate, useDb } from "../lib/store";
+import { Plus, Pencil, Trash2, Upload } from "lucide-react";
+import { mutate, useDb, useUser } from "../lib/store";
+import { roleOf } from "../lib/roles";
 import { useI18n } from "../lib/i18n";
 import { studentTotals } from "../lib/logic";
 import type { Student } from "../lib/types";
@@ -14,6 +15,7 @@ import { byId } from "../lib/lookup";
 export default function Students() {
   const db = useDb();
   const { t, money, date } = useI18n();
+  const role = roleOf(db, useUser());
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<"all" | "active" | "inactive" | "owing">("all");
   const [from, setFrom] = useState("");
@@ -66,6 +68,7 @@ export default function Students() {
         title={t("Students")}
         subtitle={t("Manage student records, enrollments and balances")}
         actions={<>
+          {(role === "owner" || role === "admin") && <Link to="/settings?tab=data" className="btn-secondary" data-testid="students-import"><Upload size={16} />{t("Import from Excel")}</Link>}
           <button className="btn-secondary" onClick={exportCsv}>{t("Export CSV")}</button>
           <button className="btn-primary" onClick={() => setEditing(null)}><Plus size={16} />{t("Add student")}</button>
         </>}

@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Users, Wallet, AlertCircle, Plus, ArrowDownRight, ArrowUpRight, CalendarCheck, CalendarDays, ClipboardList } from "lucide-react";
-import { useDb } from "../lib/store";
+import { useAppState, useDb } from "../lib/store";
+import { roleOf } from "../lib/roles";
+import { ShieldAlert } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { addDays, addMonths, fromISO, monthKey, today } from "../lib/dates";
 import { allInstallments, answersToGrade, attendanceRateSince, effectivePlan, enrollmentInfo, PLANS, round2, upcomingClasses } from "../lib/logic";
@@ -21,6 +23,11 @@ export default function Dashboard() {
   const T = today();
   const user = useUser();
   const me = user?.kind === "staff" ? byId(db.staff, user.staffId) : undefined;
+  const { mode } = useAppState();
+  const role = roleOf(db, user);
+  const lastBackup = db.center.lastBackupAt;
+  const needBackup = mode === "cloud" && (role === "owner" || role === "admin") && db.students.length > 0
+    && (!lastBackup || Date.now() - new Date(lastBackup).getTime() > 7 * 86400000);
 
   const stats = useMemo(() => {
     const active = db.students.filter((s) => s.status === "active").length;
@@ -91,6 +98,13 @@ export default function Dashboard() {
           </> : <div className="text-sm text-slate-300">{t("No classes in the next 7 days.")}</div>}
         </HeroPanel>}
       />
+
+      {needBackup && (
+        <Link to="/settings?tab=data" className="mb-4 flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200" data-testid="backup-reminder">
+          <ShieldAlert size={20} className="shrink-0" />
+          <span><b>{lastBackup ? t("Your last backup was {d}.", { d: date(lastBackup.slice(0, 10)) }) : t("You haven't downloaded a backup yet.")}</b> {t("Download one now so you never lose your center's data.")}</span>
+        </Link>
+      )}
 
       {/* Teaching first */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4" data-testid="teaching-stats">

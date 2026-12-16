@@ -19,10 +19,11 @@ export function canWrite(role: Role | undefined, col: Collection, op: Op): boole
       if (col === "reports") return op === "delete";
       return true;
     case "accountant":
-      return ["payments", "installments", "expenses", "instructors"].includes(col) || (col === "paymentRequests" && op === "update");
+      return ["payments", "installments", "expenses", "instructors"].includes(col) || (col === "paymentRequests" && op === "update")
+        || (col === "reminders" && op === "insert");
     case "receptionist":
       return ["students", "enrollments", "sessions"].includes(col) || (["payments", "installments"].includes(col) && op === "insert")
-        || (col === "paymentRequests" && op === "update");
+        || (col === "paymentRequests" && op === "update") || (col === "reminders" && op === "insert");
     default:
       return false;
   }
