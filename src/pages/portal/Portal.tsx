@@ -70,7 +70,7 @@ export function PortalLayout() {
     { section: "Learning", items: [
       { to: "/", label: "Home", icon: LayoutGrid, end: true },
       { to: "/material", label: "Course material", short: "Material", icon: Library, badge: count(p.todo.length, t("To hand in"), true) },
-      { to: "/timetable", label: "Timetable", icon: CalendarRange },
+      { to: "/timetable", label: "Timetable", short: "Schedule", icon: CalendarRange },
       { to: "/courses", label: "My courses", icon: BookOpen },
     ] },
     { section: "Progress", items: [

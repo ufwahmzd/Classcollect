@@ -51,11 +51,12 @@ export function Timetable({ items }: { items: TimetableItem[] }) {
   const hh = (m: number) => time(`${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`);
 
   return (
-    <div className="overflow-x-auto bg-slate-200 p-2 dark:bg-slate-800" data-testid="timetable">
+    <div className="bg-slate-200 p-2 dark:bg-slate-800" data-testid="timetable">
+     <div className="overflow-x-auto overscroll-x-contain" data-testid="timetable-scroll">
       <table className="w-full border-separate border-spacing-0 text-xs" style={{ minWidth: 112 + periods.length * 152 }}>
         <thead>
           <tr>
-            <th className="sticky start-0 z-10 w-24 bg-slate-200 dark:bg-slate-800" />
+            <th className="sticky start-0 z-20 w-24 bg-slate-200 dark:bg-slate-800" />
             {periods.map((p, k) => (
               <th key={k} className="min-w-[9.5rem] border-e border-white/40 bg-brand-800 px-2 py-1.5 text-center font-semibold text-white">
                 <div className="text-sm">{k + 1}</div>
@@ -104,7 +105,7 @@ export function Timetable({ items }: { items: TimetableItem[] }) {
               return (
                 <tr key={`${d}-${li}`} className="h-14" data-testid={li === 0 ? "timetable-day" : undefined}>
                   {li === 0 && (
-                    <th rowSpan={lanes.length} className={`sticky start-0 z-10 border-b border-white/40 px-2 text-center text-sm font-semibold text-white ${isToday ? "bg-brand-900" : "bg-brand-800"}`}>
+                    <th rowSpan={lanes.length} className={`sticky start-0 z-20 border-b border-white/40 px-2 shadow-[4px_0_6px_-2px_rgb(11_26_51/0.35)] rtl:shadow-[-4px_0_6px_-2px_rgb(11_26_51/0.35)] text-center text-sm font-semibold text-white ${isToday ? "bg-brand-900" : "bg-brand-800"}`}>
                       {weekday(d, "long")}
                       {isToday && <div className="text-xs font-normal opacity-80">{t("Today")}</div>}
                     </th>
@@ -116,6 +117,7 @@ export function Timetable({ items }: { items: TimetableItem[] }) {
           })}
         </tbody>
       </table>
+     </div>
     </div>
   );
 }
