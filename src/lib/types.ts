@@ -105,6 +105,8 @@ export interface Group {
   startDate: string; // YYYY-MM-DD
   endDate: string;
   schedule: ClassSlot[];
+  /** Zoom meeting link for the group's online classes (shown to students only while a class is live). */
+  meetingUrl?: string;
 }
 
 export type StudentStatus = "active" | "inactive";
@@ -198,13 +200,14 @@ export interface LiveClass {
   joined: number;
   /** Students only: whether they may come in (paid rule, like course material). */
   open?: boolean;
+  /** The group's Zoom link: for its instructor, and for students who may come in. */
+  url?: string;
 }
 
-/** Joining a live class: a Jitsi pass, the practice room (demo), or why not. */
+/** Joining a live class: the group's Zoom link (and the student's attendance mark), or why not. */
 export type LiveJoin =
-  | { ok: true; kind: "jitsi"; domain: string; room: string; jwt: string; moderator: boolean; subject: string; mark: AttendanceMark | null; live: LiveClass }
-  | { ok: true; kind: "demo"; moderator: boolean; subject: string; mark: AttendanceMark | null; live: LiveClass }
-  | { ok: false; reason: "not_live" | "locked" | "not_configured" };
+  | { ok: true; url: string; mark: AttendanceMark | null; live: LiveClass }
+  | { ok: false; reason: "not_live" | "locked" };
 
 /** A point from the phone's location, with how precise it is in metres. */
 export interface Spot {

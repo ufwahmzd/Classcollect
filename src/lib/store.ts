@@ -8,7 +8,7 @@
 import { useSyncExternalStore } from "react";
 import { produce, setAutoFreeze } from "immer";
 import type { AttendanceMark, Billing, CheckInResult, Db, FileRef, InstaPaySettings, Material, PaidPlan, PlanId, Platform, QrState, LiveClass, LiveJoin, ReportSummary, Session, Spot, Submission, SubscriptionRequest, User } from "./types";
-import { DB_VERSION, demoMaterials, demoTeaching, emptyDb, seedDb } from "./seed";
+import { DB_VERSION, DEMO_ZOOM, demoMaterials, demoTeaching, emptyDb, seedDb } from "./seed";
 import { demoFiles, downloadBlob, fileProblem, fileType, safeName, toRef } from "./files";
 import { addDays, addMonths, today } from "./dates";
 import { hashPassword } from "./hash";
@@ -112,6 +112,8 @@ function migrate(d: Db): Db {
     const g = byId(d.groups, "grp_icdlB");
     if (g?.instructorId === "ins_omar") g.instructorId = "ins_mona";
   }
+  // Online classes moved to Zoom: give the demo groups their example links once.
+  if (!d.groups.some((g) => "meetingUrl" in g)) for (const g of d.groups) if (g.id in DEMO_ZOOM) g.meetingUrl = DEMO_ZOOM[g.id];
   // WhatsApp reminders arrived later still.
   if (!d.reminders) d.reminders = [];
   // Paid plans got an end date when subscriptions arrived.
@@ -1221,7 +1223,6 @@ function demoLiveJson(l: DemoLive): LiveClass {
   return { id: l.id, groupId: l.groupId, date: l.date, startedAt: new Date(l.startedAt).toISOString(), on: demoLiveOn(l),
     joined: Object.values(marks).filter((m) => m === "present" || m === "late").length };
 }
-const groupName = (groupId: string) => byId(state.db.groups, groupId)?.name ?? "";
 
 /** An instructor starts (or goes back to) today's online class for a group. */
 export async function startLiveClass(groupId: string): Promise<LiveClass | string> {
@@ -1229,6 +1230,7 @@ export async function startLiveClass(groupId: string): Promise<LiveClass | strin
   if (u?.kind !== "instructor") return "Only instructors start online classes.";
   if (!myGroups().includes(groupId)) return "You don't teach this group.";
   const date = today();
+  if (!byId(state.db.groups, groupId)?.meetingUrl) return "Add the group's Zoom link first.";
   try {
     if (state.mode === "cloud") return await cloud.liveStart(groupId, date);
     const list = demoLives();
@@ -1269,17 +1271,41 @@ export async function endLiveClass(id: string): Promise<LiveClass | string> {
   }
 }
 
+/** A Zoom meeting link: https on zoom.us or zoom.com (company subdomains too). Matches cc_zoom_url. */
+export const isZoomUrl = (u: string) => u === "" || (u.length <= 500 && /^https:\/\/([a-z0-9-]+\.)*zoom\.(us|com)(\/[^\s<>"]*)?$/i.test(u));
+
+/** An instructor saves (or clears) the Zoom link for one of their groups. */
+export async function setMeetingUrl(groupId: string, raw: string): Promise<string | null> {
+  const url = raw.trim();
+  if (!isZoomUrl(url)) return "Paste a Zoom meeting link (it starts with https:// and is on zoom.us).";
+  if (state.user?.kind !== "instructor" || !myGroups().includes(groupId)) return "You don't teach this group.";
+  try {
+    if (state.mode === "cloud") { await cloud.setMeetingUrl(groupId, url); await reload(); return null; }
+    const draft = structuredClone(state.db);
+    const g = byId(draft.groups, groupId)!;
+    if (url) g.meetingUrl = url; else delete g.meetingUrl;
+    set({ db: draft });
+    saveDemo(draft);
+    return null;
+  } catch (e) {
+    return state.mode === "cloud" ? cloud.describeError(e) : OOPS;
+  }
+}
+
 /** Online classes running now for the signed-in instructor or student. */
 export async function liveClassesNow(): Promise<LiveClass[] | string> {
   const u = state.user;
   try {
     if (state.mode === "cloud") return u?.kind === "instructor" || u?.kind === "student" ? await cloud.liveNow() : [];
     const lives = demoLives().filter((l) => demoLiveOn(l));
-    if (u?.kind === "instructor") return lives.filter((l) => myGroups().includes(l.groupId)).map(demoLiveJson);
+    const url = (groupId: string) => byId(state.db.groups, groupId)?.meetingUrl;
+    if (u?.kind === "instructor") return lives.filter((l) => myGroups().includes(l.groupId)).map((l) => ({ ...demoLiveJson(l), url: url(l.groupId) }));
     if (u?.kind === "student") {
       return lives.flatMap((l) => {
         const e = state.db.enrollments.find((x) => x.studentId === u.studentId && x.groupId === l.groupId && x.status === "active");
-        return e ? [{ ...demoLiveJson(l), open: materialAccess(state.db, e).open }] : [];
+        if (!e) return [];
+        const open = materialAccess(state.db, e).open;
+        return [{ ...demoLiveJson(l), open, ...(open ? { url: url(l.groupId) } : {}) }];
       });
     }
     return [];
@@ -1299,9 +1325,10 @@ export async function joinLiveClass(groupId: string): Promise<LiveJoin | string>
     }
     const l = demoLives().find((x) => x.groupId === groupId && demoLiveOn(x));
     if (!l) return { ok: false, reason: "not_live" };
+    const url = byId(state.db.groups, groupId)?.meetingUrl ?? "";
     if (u?.kind === "instructor") {
       if (!myGroups().includes(groupId)) return "You don't teach this group.";
-      return { ok: true, kind: "demo", moderator: true, subject: groupName(groupId), mark: null, live: demoLiveJson(l) };
+      return { ok: true, url, mark: null, live: demoLiveJson(l) };
     }
     if (u?.kind !== "student") return "Sign in as an instructor or student to join online classes.";
     const e = state.db.enrollments.find((x) => x.studentId === u.studentId && x.groupId === groupId && x.status === "active");
@@ -1310,7 +1337,7 @@ export async function joinLiveClass(groupId: string): Promise<LiveJoin | string>
     const cur = byId(state.db.sessions, l.sessionId)?.marks[u.studentId];
     const mark: AttendanceMark = cur === "present" || cur === "late" ? cur : Date.now() > l.startedAt + 15 * 60_000 ? "late" : "present";
     if (cur !== mark) demoSetMarks(l.sessionId, (s) => { s.marks[u.studentId] = mark; });
-    return { ok: true, kind: "demo", moderator: false, subject: groupName(groupId), mark, live: demoLiveJson(l) };
+    return { ok: true, url, mark, live: demoLiveJson(l) };
   } catch (e) {
     return state.mode === "cloud" ? cloud.describeError(e) : OOPS;
   }

@@ -286,6 +286,13 @@ $$;
 
 -- Validate every record and keep student_id / group_id in step with the JSON.
 -- Errors start with CC_INVALID (bad data) or CC_FORBIDDEN (not allowed).
+-- A Zoom meeting link for a group's online classes: empty, or an https link
+-- on zoom.us / zoom.com (including company subdomains like acme.zoom.us).
+create or replace function public.cc_zoom_url(u text) returns boolean
+language sql immutable set search_path = '' as $$
+  select u is null or u = '' or (length(u) <= 500 and u ~* '^https://([a-z0-9-]+\.)*zoom\.(us|com)(/[^[:space:]<>"]*)?$')
+$$;
+
 create or replace function public.cc_records_check() returns trigger
 language plpgsql set search_path = '' as $$
 declare
@@ -405,7 +412,9 @@ begin
         and public.cc_text(d, 'room', 100)
         and public.cc_num(d, 'capacity') between 0 and 10000
         and public.cc_is_date(d ->> 'startDate') and public.cc_is_date(d ->> 'endDate')
-        and jsonb_typeof(d -> 'schedule') = 'array' and jsonb_array_length(d -> 'schedule') <= 14), false) then
+        and jsonb_typeof(d -> 'schedule') = 'array' and jsonb_array_length(d -> 'schedule') <= 14
+        and (d -> 'meetingUrl' is null or jsonb_typeof(d -> 'meetingUrl') = 'null'
+             or (jsonb_typeof(d -> 'meetingUrl') = 'string' and public.cc_zoom_url(d ->> 'meetingUrl')))), false) then
       raise exception 'CC_INVALID: group';
     end if;
 
@@ -898,7 +907,8 @@ begin
                      where r.center_id = m.center_id and r.collection = 'installments' and r.student_id = m.record_id),
     'payments', (select coalesce(jsonb_agg(r.data - 'notes'), '[]') from public.records r
                  where r.center_id = m.center_id and r.collection = 'payments' and r.student_id = m.record_id),
-    'groups', (select coalesce(jsonb_agg(r.data), '[]') from public.records r
+    -- Without the Zoom link: students get it only while their class is live and they may join.
+    'groups', (select coalesce(jsonb_agg(r.data - 'meetingUrl'), '[]') from public.records r
                where r.center_id = m.center_id and r.collection = 'groups' and r.id = any (groups_)),
     'courses', (select coalesce(jsonb_agg(r.data - 'description'), '[]') from public.records r
                 where r.center_id = m.center_id and r.collection = 'courses' and r.id = any (courses_)),
@@ -1927,8 +1937,8 @@ grant execute on function public.cc_is_time(text) to authenticated;
 -- An instructor starts a live video class for one of their groups; enrolled
 -- students who may open the course (the same paid rule as course material)
 -- see "Join" in the portal. Joining marks them present, or late after 15
--- minutes. The video itself runs on Jitsi: the video-join function asks
--- cc_live_join who may come in, then hands out a signed pass for the room.
+-- minutes. The class itself runs on Zoom, using the group's meeting link
+-- (meetingUrl), which students are only given through cc_live_now/cc_live_join.
 create table if not exists public.live_classes (
   id text primary key,
   center_id uuid not null references public.centers (id) on delete cascade,
@@ -1970,6 +1980,10 @@ begin
     raise exception 'CC_FORBIDDEN: you don''t teach this group';
   end if;
   if p_date is null or abs(p_date - current_date) > 1 then raise exception 'CC_INVALID: date'; end if;
+  if coalesce((select r.data ->> 'meetingUrl' from public.records r where r.center_id = m.center_id
+               and r.collection = 'groups' and r.id = p_group), '') = '' then
+    raise exception 'CC_NO_MEETING: add the group''s Zoom link first';
+  end if;
   delete from public.live_classes where started_at < now() - interval '7 days';
   select * into l from public.live_classes x where x.center_id = m.center_id and x.group_id = p_group and public.cc_live_on(x)
     order by started_at desc limit 1;
@@ -2014,21 +2028,25 @@ begin
   select * into m from public.memberships where user_id = auth.uid() and kind in ('instructor', 'student');
   if not found then return '[]'::jsonb; end if;
   if m.kind = 'instructor' then
-    return coalesce((select jsonb_agg(public.cc_live_json(l)) from public.live_classes l
+    return coalesce((select jsonb_agg(public.cc_live_json(l) || jsonb_build_object('url', g.data ->> 'meetingUrl'))
+      from public.live_classes l
+      join public.records g on g.center_id = l.center_id and g.collection = 'groups' and g.id = l.group_id
       where l.center_id = m.center_id and public.cc_live_on(l)
         and l.group_id = any (public.cc_teacher_groups(m.center_id, m.record_id))), '[]'::jsonb);
   end if;
-  return coalesce((select jsonb_agg(public.cc_live_json(l) || jsonb_build_object('open',
-      public.cc_material_open(m.center_id, m.record_id, jsonb_build_object('courseId', g.data ->> 'courseId', 'groupId', g.id))))
+  return coalesce((select jsonb_agg(public.cc_live_json(l) || jsonb_build_object('open', x.open)
+      || case when x.open then jsonb_build_object('url', g.data ->> 'meetingUrl') else '{}'::jsonb end)
     from public.live_classes l
     join public.records g on g.center_id = l.center_id and g.collection = 'groups' and g.id = l.group_id
+    cross join lateral (select public.cc_material_open(m.center_id, m.record_id,
+      jsonb_build_object('courseId', g.data ->> 'courseId', 'groupId', g.id)) as open) x
     where l.center_id = m.center_id and public.cc_live_on(l)
       and exists (select 1 from public.records e where e.center_id = l.center_id and e.collection = 'enrollments'
                   and e.group_id = l.group_id and e.student_id = m.record_id and e.data ->> 'status' = 'active')), '[]'::jsonb);
 end $$;
 
--- Who is joining which room. Called by the video-join function with the
--- user's own sign-in, so the rules here decide who gets a video pass.
+-- Joining a live class: gives the group's Zoom link to its instructor, or to
+-- a student in the group who may come in (paid rule, like course material).
 -- A student joining is marked present (late after 15 minutes).
 create or replace function public.cc_live_join(p_group text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -2036,7 +2054,6 @@ declare
   m public.memberships;
   l public.live_classes;
   g public.records;
-  person text;
   cur text;
   mark text;
 begin
@@ -2051,9 +2068,7 @@ begin
     if not (p_group = any (public.cc_teacher_groups(m.center_id, m.record_id))) then
       raise exception 'CC_FORBIDDEN: you don''t teach this group';
     end if;
-    select r.data ->> 'name' into person from public.records r where r.center_id = m.center_id and r.collection = 'instructors' and r.id = m.record_id;
-    return jsonb_build_object('ok', true, 'room', l.room, 'moderator', true, 'name', coalesce(person, 'Instructor'),
-      'userId', m.record_id, 'subject', coalesce(g.data ->> 'name', ''), 'live', public.cc_live_json(l));
+    return jsonb_build_object('ok', true, 'url', g.data ->> 'meetingUrl', 'mark', null, 'live', public.cc_live_json(l));
   end if;
 
   if not exists (select 1 from public.records e where e.center_id = m.center_id and e.collection = 'enrollments'
@@ -2063,7 +2078,6 @@ begin
   if not public.cc_material_open(m.center_id, m.record_id, jsonb_build_object('courseId', g.data ->> 'courseId', 'groupId', g.id)) then
     return jsonb_build_object('ok', false, 'reason', 'locked');
   end if;
-  select r.data ->> 'name' into person from public.records r where r.center_id = m.center_id and r.collection = 'students' and r.id = m.record_id;
   select r.data -> 'marks' ->> m.record_id into cur from public.records r
     where r.center_id = l.center_id and r.collection = 'sessions' and r.id = l.session_id for update;
   mark := case when cur in ('present', 'late') then cur
@@ -2072,8 +2086,24 @@ begin
     update public.records set data = jsonb_set(data, array['marks', m.record_id], to_jsonb(mark))
       where center_id = l.center_id and collection = 'sessions' and id = l.session_id;
   end if;
-  return jsonb_build_object('ok', true, 'room', l.room, 'moderator', false, 'name', coalesce(person, 'Student'),
-    'userId', m.record_id, 'subject', coalesce(g.data ->> 'name', ''), 'mark', mark, 'live', public.cc_live_json(l));
+  return jsonb_build_object('ok', true, 'url', g.data ->> 'meetingUrl', 'mark', mark, 'live', public.cc_live_json(l));
+end $$;
+
+-- An instructor saves (or clears) the Zoom link for a group they teach.
+-- Staff set it from the group's settings like any other detail.
+create or replace function public.cc_set_meeting_url(p_group text, p_url text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  m public.memberships := public.cc_me_instructor();
+  u text := nullif(trim(coalesce(p_url, '')), '');
+begin
+  if m.user_id is null then raise exception 'CC_FORBIDDEN: only instructors'; end if;
+  if not (p_group = any (public.cc_teacher_groups(m.center_id, m.record_id))) then
+    raise exception 'CC_FORBIDDEN: you don''t teach this group';
+  end if;
+  if not public.cc_zoom_url(u) then raise exception 'CC_INVALID: zoom link'; end if;
+  update public.records set data = case when u is null then data - 'meetingUrl' else jsonb_set(data, '{meetingUrl}', to_jsonb(u)) end
+    where center_id = m.center_id and collection = 'groups' and id = p_group;
 end $$;
 
 revoke all on function public.cc_live_on(public.live_classes) from public, anon, authenticated;
@@ -2086,3 +2116,5 @@ grant execute on function public.cc_live_start(text, date) to authenticated;
 grant execute on function public.cc_live_end(text) to authenticated;
 grant execute on function public.cc_live_now() to authenticated;
 grant execute on function public.cc_live_join(text) to authenticated;
+revoke all on function public.cc_set_meeting_url(text, text) from public, anon;
+grant execute on function public.cc_set_meeting_url(text, text) to authenticated;

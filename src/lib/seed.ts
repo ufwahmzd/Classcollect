@@ -9,6 +9,12 @@ import { hashPassword } from "./hash";
 
 export const DB_VERSION = 1;
 
+/** Example Zoom links for the demo's online classes (they aren't real meetings). */
+export const DEMO_ZOOM: Record<string, string> = {
+  grp_engE: "https://zoom.us/j/81234567890?pwd=demo",
+  grp_web3: "https://zoom.us/j/89876543210?pwd=demo",
+};
+
 function rng(seed: number) {
   let s = seed >>> 0;
   return () => {
@@ -57,6 +63,7 @@ export function seedDb(): Db {
     g("grp_design", "crs_design", "Design Studio 1", "ins_sara", "Studio", 12, -30, 40, [slot(6, "17:00", "20:00"), slot(1, "17:00", "20:00")]),
     g("grp_acc", "crs_acc", "Accounting Evening", "ins_youssef", "Room 3", 20, -20, 36, [slot(2, "18:00", "20:00"), slot(4, "18:00", "20:00")]),
   ];
+  for (const x of groups) if (x.id in DEMO_ZOOM) x.meetingUrl = DEMO_ZOOM[x.id];
 
   const first = ["Ahmed", "Mohamed", "Omar", "Youssef", "Hassan", "Ali", "Karim", "Mostafa", "Amr", "Hazem", "Seif", "Fady", "Adham", "Sherif", "Tarek",
     "Nour", "Hana", "Salma", "Mariam", "Aya", "Farida", "Habiba", "Laila", "Jana", "Mai", "Nada", "Rana", "Yasmin", "Lina", "Malak", "Reem", "Dalia", "Heba", "Sara"];
