@@ -1087,4 +1087,5 @@ export const AR: Record<string, string> = {
   "You're sharing your screen": "أنت تشارك شاشتك",
   "To share your screen, start the class from a computer (Chrome, Edge, Firefox or Safari).": "لمشاركة شاشتك، ابدأ المحاضرة من كمبيوتر (Chrome أو Edge أو Firefox أو Safari).",
   "Couldn't share your screen. Allow screen sharing in your browser and try again.": "تعذرت مشاركة الشاشة. اسمح بمشاركة الشاشة في المتصفح وحاول مرة أخرى.",
+  "Schedule": "الجدول",
 };
