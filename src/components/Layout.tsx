@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   LayoutGrid, Users, BookOpen, CalendarCheck, Wallet, CalendarClock, Receipt, BarChart3,
-  GraduationCap, CalendarRange, Settings, LogOut, Menu, X, Languages, Moon, Sun, Loader2, CloudCheck, ShieldCheck, WifiOff, Library, Search, type LucideIcon,
+  GraduationCap, CalendarRange, Settings, LogOut, Menu, X, Languages, Moon, Sun, Loader2, CloudCheck, ShieldCheck, WifiOff, Library, Search, MessageCircle, type LucideIcon,
 } from "lucide-react";
 import { useDb, useUser, signOut, useAppState, dismissSyncError, usePlatform } from "../lib/store";
 import { effectivePlan } from "../lib/logic";
@@ -10,6 +10,7 @@ import { PLAN_NAME } from "./Subscription";
 import { useI18n } from "../lib/i18n";
 import { Logo } from "./Logo";
 import { canSee } from "../lib/roles";
+import { paymentReminders } from "../lib/reminders";
 import { InstallButton } from "./Install";
 import { CommandMenu, shortcutLabel, useCommandShortcut, type CommandItem } from "./CommandMenu";
 import { byId } from "../lib/lookup";
@@ -28,6 +29,7 @@ const NAV = [
   { section: "Finance", items: [
     { to: "/payments", label: "Payments", icon: Wallet },
     { to: "/installments", label: "Installments", icon: CalendarClock },
+    { to: "/reminders", label: "Reminders", icon: MessageCircle },
     { to: "/expenses", label: "Expenses", icon: Receipt },
     { to: "/reports", label: "Reports", icon: BarChart3 },
   ] },
@@ -243,6 +245,12 @@ export function Layout() {
   const pendingIp = db.paymentRequests.filter((r) => r.status === "pending").length;
   const toGrade = db.submissions.filter((s) => !s.gradedAt).length;
   const platform = usePlatform();
+  // Overdue installments nobody has sent a reminder for today.
+  const toRemind = useMemo(() => {
+    const day = new Date().toISOString().slice(0, 10);
+    const fmt = { money: String, date: String, time: String, t: (s: string) => s };
+    return paymentReminders(db, 0, fmt).overdue.filter((i) => !i.last || i.last.at.slice(0, 10) !== day).length;
+  }, [db]);
   const pendingSubs = platform?.requests.filter((r) => r.status === "pending").length ?? 0;
 
   const groups: NavGroup[] = NAV.map((g) => ({
@@ -250,7 +258,8 @@ export function Layout() {
     items: g.items.filter((i) => canSee(me?.role, i.to)).map((i) => ({
       ...i,
       badge: i.to === "/material" ? countBadge(toGrade, t("Answers to grade"))
-        : i.to === "/payments" ? countBadge(pendingIp, t("InstaPay payments to check"), true) : undefined,
+        : i.to === "/payments" ? countBadge(pendingIp, t("InstaPay payments to check"), true)
+        : i.to === "/reminders" ? countBadge(toRemind, t("Overdue to remind"), true) : undefined,
     })),
   }));
   if (platform) groups.push({ section: "ClassCollect", items: [{ to: "/platform", label: "ClassCollect admin", icon: ShieldCheck, badge: countBadge(pendingSubs, "", true) }] });

@@ -44,7 +44,7 @@ create table if not exists public.records (
   collection text not null check (collection in (
     'staff', 'instructors', 'courses', 'groups', 'students', 'enrollments',
     'installments', 'payments', 'sessions', 'expenses', 'paymentRequests',
-    'materials', 'submissions', 'shifts', 'reports')),
+    'materials', 'submissions', 'shifts', 'reports', 'reminders')),
   id text not null check (length(id) between 1 and 64),
   data jsonb not null,
   -- Filled in by a trigger from `data`.
@@ -71,7 +71,7 @@ alter table public.records drop constraint if exists records_collection_check;
 alter table public.records add constraint records_collection_check check (collection in (
   'staff', 'instructors', 'courses', 'groups', 'students', 'enrollments',
   'installments', 'payments', 'sessions', 'expenses', 'paymentRequests',
-  'materials', 'submissions', 'shifts', 'reports'));
+  'materials', 'submissions', 'shifts', 'reports', 'reminders'));
 -- One InstaPay transaction can only be reported once per center.
 create unique index if not exists records_instapay_ref_idx
   on public.records (center_id, upper(data ->> 'reference'))
@@ -179,9 +179,11 @@ language sql stable security definer set search_path = '' as $$
     when 'admin' then col <> 'reports' or op = 'delete'
     when 'accountant' then col in ('payments', 'installments', 'expenses', 'instructors')
       or (col = 'paymentRequests' and op in ('insert', 'update'))
+      or (col = 'reminders' and op = 'insert')
     when 'receptionist' then col in ('students', 'enrollments', 'sessions')
       or (col in ('payments', 'installments') and op = 'insert')
       or (col = 'paymentRequests' and op in ('insert', 'update'))
+      or (col = 'reminders' and op = 'insert')
     else false end
 $$;
 
@@ -467,6 +469,14 @@ begin
       raise exception 'CC_INVALID: expense';
     end if;
 
+  when 'reminders' then
+    if not coalesce((public.cc_exists(new.center_id, 'students', d ->> 'studentId')
+        and d ->> 'kind' in ('due', 'overdue', 'class')
+        and public.cc_text(d, 'refId', 140) and public.cc_is_time(d ->> 'at')
+        and public.cc_text(d, 'by', 200)), false) then
+      raise exception 'CC_INVALID: reminder';
+    end if;
+
   when 'materials' then
     -- Posted only through cc_save_material() by the course's instructor.
     if by_user then
@@ -574,6 +584,7 @@ begin
     when 'paymentRequests' then new.data ->> 'studentId'
     when 'submissions' then new.data ->> 'studentId'
     when 'reports' then new.data ->> 'studentId'
+    when 'reminders' then new.data ->> 'studentId'
     else null end;
   new.group_id := case new.collection
     when 'groups' then new.id
@@ -695,6 +706,14 @@ begin
   end if;
   if d ? 'materialsAccess' and coalesce(d ->> 'materialsAccess' not in ('paid', 'paid-up'), true) then
     raise exception 'CC_INVALID: material access setting';
+  end if;
+  if d ? 'reminderTemplates' and not coalesce((jsonb_typeof(d -> 'reminderTemplates') = 'object'
+      and not exists (select 1 from jsonb_each(d -> 'reminderTemplates') e
+                      where e.key not in ('due', 'overdue', 'class') or jsonb_typeof(e.value) <> 'string' or length(e.value #>> '{}') > 1000)), false) then
+    raise exception 'CC_INVALID: reminder messages';
+  end if;
+  if d ? 'lastBackupAt' and not public.cc_is_time(d ->> 'lastBackupAt') then
+    raise exception 'CC_INVALID: center settings';
   end if;
   if current_user = 'authenticated' then
     -- A screen opened before someone else recorded a payment holds an older

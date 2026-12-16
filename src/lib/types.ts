@@ -24,6 +24,25 @@ export interface Center {
    *   paid-up  only once the course is fully paid
    */
   materialsAccess?: "paid" | "paid-up";
+  /** WhatsApp reminder messages; missing = the defaults in src/lib/reminders.ts. */
+  reminderTemplates?: Partial<Record<ReminderKind, string>>;
+  /** When an owner or admin last downloaded a full backup. */
+  lastBackupAt?: string;
+}
+
+export type ReminderKind = "due" | "overdue" | "class";
+
+/** A WhatsApp reminder a staff member sent, so nobody sends it twice. */
+export interface Reminder {
+  id: string;
+  studentId: string;
+  kind: ReminderKind;
+  /** The installment, or "groupId|date" for a class. */
+  refId: string;
+  /** When it was sent (ISO time). */
+  at: string;
+  /** Who sent it (staff name). */
+  by: string;
 }
 
 export interface InstaPaySettings {
@@ -298,6 +317,7 @@ export interface Db {
   submissions: Submission[];
   shifts: Shift[];
   reports: StudentReport[];
+  reminders: Reminder[];
 }
 
 export type User =

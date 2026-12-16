@@ -112,6 +112,8 @@ function migrate(d: Db): Db {
     const g = byId(d.groups, "grp_icdlB");
     if (g?.instructorId === "ins_omar") g.instructorId = "ins_mona";
   }
+  // WhatsApp reminders arrived later still.
+  if (!d.reminders) d.reminders = [];
   // Paid plans got an end date when subscriptions arrived.
   if (d.center.plan !== "free" && !d.center.paidUntil) d.center.paidUntil = addDays(today(), 12);
   for (const s of d.students) {

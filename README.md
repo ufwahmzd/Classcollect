@@ -38,6 +38,24 @@ newest version.
 - **Students:** search by name, phone or email; filter by status, balance and
   registration date; add, edit, delete (or deactivate when payments exist);
   export to CSV.
+- **Import from Excel:** bring existing students in from an `.xlsx` or `.csv`
+  file (Settings → Import & backup, or **Import from Excel** on Students).
+  Columns are matched from English or Arabic headings, rows are checked first
+  (missing phone, bad email, paid more than the price …) and shown before
+  anything is added. A row can also enroll the student in a course and group,
+  with what they've already paid recorded as an opening payment. Phone numbers
+  Excel shortened (1012345678) get their 0 back, and a phone number already in
+  ClassCollect is matched to that student instead of adding them twice.
+- **WhatsApp reminders:** a Reminders page lists students with overdue
+  installments, installments due soon and classes tomorrow. One tap opens
+  WhatsApp with the message typed in (English or Arabic, editable in
+  Settings → Reminders), and the app notes who sent it so colleagues don't
+  send it twice.
+- **Backups and full export:** download every table as one Excel file, or a
+  backup file that can be restored later (it puts back students, courses,
+  groups, enrollments, payments, installments, attendance, expenses and
+  instructors). Owners see a reminder on the dashboard if they haven't made a
+  backup in a week.
 - **Student profile:** fees, paid, balance and attendance %, with tabs for
   enrollments, payments, installments and attendance; enroll in a group;
   invite the student to the portal by copying the message or sending it on WhatsApp.
@@ -204,6 +222,9 @@ ClassCollect is tested with a center of 3,200 students, 150 groups, 7,000 paymen
   Changes made on one screen reach the others within a minute.
 - All 3,200 students opening the portal at the same moment, and 3,556 QR
   check-ins at the same moment, were all handled without errors.
+- Importing 1,500 students from one file is checked in under a second and
+  saved in about 9 seconds; restoring a full backup of the center takes about
+  3 seconds.
 
 ## Connect Supabase (real accounts)
 
@@ -219,7 +240,12 @@ ClassCollect is tested with a center of 3,200 students, 150 groups, 7,000 paymen
 5. **Set up email sending:** Supabase's built-in email only reaches your own
    team's addresses and a few emails an hour. For real staff and students add
    an email provider under **Authentication → Emails → SMTP Settings** (for
-   example Resend or Brevo, both have free plans).
+   example Brevo: free for 300 emails a day, and it can send from a single
+   address you verify without owning a domain). Once that's saved, the
+   branded English/Arabic ClassCollect emails in
+   [`supabase/auth-emails.json`](supabase/auth-emails.json) can be applied
+   (Supabase only allows custom email designs with your own provider), and
+   **Authentication → Rate Limits** can raise the emails-per-hour limit.
 6. **Connect the app:** copy the **Project URL** and the **anon / publishable
    key** from **Project Settings → API** into `.env.production`:
 
