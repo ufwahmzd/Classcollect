@@ -12,7 +12,7 @@
   --color-slate-200: oklch(91.6% 0.016 255);
   --color-slate-300: oklch(85.8% 0.024 255);
   --color-slate-400: oklch(69.5% 0.038 255);
-  --color-slate-500: oklch(54.5% 0.045 256);
+  --color-slate-500: oklch(50% 0.045 256);
   --color-slate-600: oklch(44% 0.048 257);
   --color-slate-700: oklch(36.5% 0.052 258);
   --color-slate-800: oklch(28% 0.055 259);
@@ -169,3 +169,8 @@
 @media (prefers-reduced-motion: reduce) {
   .page-enter, .nav-active::before, .tab-active .tab-pill, .drawer-in, .drawer-fade, .modal-in, .modal-in > [role="dialog"] { animation: none; }
 }
+
+/* Contrast (WCAG AA) in dark mode for text that has no dark colour of its own:
+   grey hint text and brand-coloured links would be too dark on navy. */
+:where(.dark) .text-slate-500:not([class*="dark:text-"]):not(:where(.paper, .paper *)) { color: var(--color-slate-400); }
+:where(.dark) .text-brand-600:not([class*="dark:text-"]):not(:where(.paper, .paper *)) { color: var(--color-brand-500); }

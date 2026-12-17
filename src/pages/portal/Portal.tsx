@@ -64,7 +64,7 @@ export function PortalLayout() {
   if (!p) return <Empty>{t("Student not found.")}</Empty>;
 
   const count = (n: number, title: string, amber?: boolean) => n > 0
-    ? <span className={`nav-badge ms-auto rounded-full px-2 text-xs font-semibold text-white ${amber ? "bg-amber-500" : "bg-white/15"}`} title={title}>{n}</span>
+    ? <span className={`nav-badge ms-auto rounded-full px-2 text-xs font-semibold ${amber ? "bg-amber-400 text-amber-950" : "bg-white/15 text-white"}`} title={title}>{n}</span>
     : undefined;
   const groups: NavGroup[] = [
     { section: "Learning", items: [
@@ -204,7 +204,7 @@ export function PortalHome() {
               const late = !!m.dueDate && m.dueDate < T;
               return (
                 <li key={m.id} className="flex items-center gap-3 border-b border-slate-100 px-5 py-3 last:border-0 dark:border-slate-800">
-                  <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-500/10"><ClipboardList size={17} /></div>
+                  <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-amber-50 text-amber-700 dark:text-amber-400 dark:bg-amber-500/10"><ClipboardList size={17} /></div>
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium" dir="auto">{m.title}</div>
                     <div className={`truncate text-sm ${late ? "text-red-600" : "text-slate-500"}`}>
@@ -280,7 +280,7 @@ export function PortalCourses() {
                   <div className="flex items-center gap-2.5"><CalendarDays size={16} className="text-slate-400" />{date(g.startDate)} – {date(g.endDate)}</div>
                 </div>
                 <div className="mt-4">
-                  <div className="flex justify-between text-sm"><span className="text-slate-500">{t("{a} paid of {b}", { a: money(e.paid), b: money(e.enrollment.agreedPrice) })}</span>{e.balance > 0 && <b className="text-amber-600">{t("{b} left", { b: money(e.balance) })}</b>}</div>
+                  <div className="flex justify-between text-sm"><span className="text-slate-500">{t("{a} paid of {b}", { a: money(e.paid), b: money(e.enrollment.agreedPrice) })}</span>{e.balance > 0 && <b className="text-amber-700 dark:text-amber-400">{t("{b} left", { b: money(e.balance) })}</b>}</div>
                   <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} /></div>
                 </div>
                 <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-sm dark:border-slate-800">
@@ -364,7 +364,7 @@ export function PortalPayments() {
                       <td className="whitespace-nowrap">{date(p.date)}</td>
                       <td>{e?.courseName}</td>
                       <td>{t(METHOD_LABEL[p.method])}</td>
-                      <td className="num font-semibold text-emerald-600">{money(p.amount)}</td>
+                      <td className="num font-semibold text-emerald-700 dark:text-emerald-400">{money(p.amount)}</td>
                       <td className="text-end"><Link to={`/receipt/${p.id}`} className="btn-secondary btn-sm"><Download size={14} />{t("Receipt")}</Link></td>
                     </tr>
                   );

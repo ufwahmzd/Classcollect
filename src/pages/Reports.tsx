@@ -86,7 +86,7 @@ export default function Reports() {
           <>
             <div className="p-5"><BarChart data={report.revenue.map((x) => ({ label: date(x.m + "-01", { month: "short" }), value: x.income }))} format={money} /></div>
             <Table head={[t("Month"), t("Payments"), t("Collected"), t("Expenses"), t("Net profit")]} numeric={[1, 2, 3, 4]}
-              rows={[...report.revenue].reverse().map((x) => [date(x.m + "-01", { month: "long", year: "numeric" }), num(x.count), money(x.income), money(x.spent), <span className={x.net < 0 ? "text-red-600" : "text-emerald-600"}>{money(x.net)}</span>])} />
+              rows={[...report.revenue].reverse().map((x) => [date(x.m + "-01", { month: "long", year: "numeric" }), num(x.count), money(x.income), money(x.spent), <span className={x.net < 0 ? "text-red-600" : "text-emerald-700 dark:text-emerald-400"}>{money(x.net)}</span>])} />
           </>
         )}
         {tab === "balances" && <Table head={[t("Student"), t("Phone"), t("Total fees"), t("Paid"), t("Balance")]} numeric={[2, 3, 4]}
@@ -96,7 +96,7 @@ export default function Reports() {
         {tab === "attendance" && <Table head={[t("Course / group"), t("Sessions"), t("Attendance %"), t("Students below 70%")]} numeric={[1, 2, 3]}
           rows={report.attendance.map((x) => [`${x.c.name} — ${x.g.name}`, num(x.sessions), x.rate == null ? "—" : `${num(x.rate, 1)}%`, num(x.low)])} />}
         {tab === "courses" && <Table head={[t("Course"), t("Groups"), t("Students"), t("Expected"), t("Collected"), t("Instructor cost"), t("Profit")]} numeric={[1, 2, 3, 4, 5, 6]}
-          rows={report.courses.map((x) => [x.c.name, num(x.groups), num(x.students), money(x.expected), money(x.collected), money(x.cost), <b className="text-emerald-600">{money(x.profit)}</b>])} />}
+          rows={report.courses.map((x) => [x.c.name, num(x.groups), num(x.students), money(x.expected), money(x.collected), money(x.cost), <b className="text-emerald-700 dark:text-emerald-400">{money(x.profit)}</b>])} />}
         {tab === "instructors" && <Table head={[t("Instructor"), t("Students"), t("Earned"), t("Paid out"), t("Owed")]} numeric={[1, 2, 3, 4]}
           rows={report.instructors.map((x) => [x.i.name, num(x.students), money(x.earned), money(x.paidOut), <b>{money(x.owed)}</b>])} />}
       </div>

@@ -84,7 +84,7 @@ export default function CourseDetail() {
               <div className="flex items-center gap-4">
                 <div className="text-end text-sm">
                   <div><b>{num(en.length)}</b> <span className="text-slate-500">/ {t("{n} students", { n: num(g.capacity) })}</span></div>
-                  <div className="text-slate-500">{t("Collected")}: <b className="text-emerald-600">{money(collected)}</b> / {money(expected)}</div>
+                  <div className="text-slate-500">{t("Collected")}: <b className="text-emerald-700 dark:text-emerald-400">{money(collected)}</b> / {money(expected)}</div>
                 </div>
                 <div className="flex">
                   <button className="icon-btn" onClick={() => setRoster(g)} title={t("Students")} aria-label={t("Students")}><Users size={16} /></button>
@@ -114,7 +114,7 @@ export default function CourseDetail() {
               return (
                 <li key={e.id} className="flex items-center justify-between py-2.5">
                   <Link to={`/students/${s.id}`} className="font-medium hover:text-brand-600">{s.name}</Link>
-                  <span className={`text-sm ${info.balance > 0 ? "text-amber-600" : "text-emerald-600"}`}>{info.balance > 0 ? t("Owes {b}", { b: money(info.balance) }) : t("Paid in full")}</span>
+                  <span className={`text-sm ${info.balance > 0 ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"}`}>{info.balance > 0 ? t("Owes {b}", { b: money(info.balance) }) : t("Paid in full")}</span>
                 </li>
               );
             })}

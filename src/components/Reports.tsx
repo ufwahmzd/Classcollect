@@ -175,7 +175,7 @@ export function ReportPage() {
           <div className="text-end">
             <div className="text-lg font-bold text-brand-600">{t("Monthly report")}</div>
             <div className="text-sm text-slate-500">{name(r.month)}</div>
-            {user?.kind !== "student" && !r.published && <div className="mt-1 text-xs font-semibold text-amber-600 print:hidden">{t("Draft: not shared with the student")}</div>}
+            {user?.kind !== "student" && !r.published && <div className="mt-1 text-xs font-semibold text-amber-700 dark:text-amber-400 print:hidden">{t("Draft: not shared with the student")}</div>}
           </div>
         </header>
         <div className="mb-6 grid gap-2 text-sm sm:grid-cols-2">

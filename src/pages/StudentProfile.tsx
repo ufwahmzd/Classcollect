@@ -140,7 +140,7 @@ export default function StudentProfile() {
                       <td className="whitespace-nowrap">{date(p.date)}</td>
                       <td>{e?.courseName} <span className="text-slate-500">· {e?.groupName}</span></td>
                       <td>{t(METHOD_LABEL[p.method])}</td>
-                      <td className="num font-semibold text-emerald-600">{money(p.amount)}</td>
+                      <td className="num font-semibold text-emerald-700 dark:text-emerald-400">{money(p.amount)}</td>
                       <td className="text-end"><Link className="icon-btn" to={`/receipt/${p.id}`} title={t("Receipt")} aria-label={t("Receipt")}><Printer size={16} /></Link></td>
                     </tr>
                   );

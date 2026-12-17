@@ -116,6 +116,7 @@ export function StudentDialog({ open, onClose, student }: { open: boolean; onClo
         </Field>
         <Field label={t("Notes")} className="sm:col-span-2"><textarea className="input" rows={3} value={form.notes} onChange={(e) => set("notes", e.target.value)} /></Field>
       </div>
+      {!student && <p className="mt-4 text-xs text-slate-500 dark:text-slate-400" data-testid="student-consent">{t("Only add people who agreed to your center keeping their details. For students under 18, get a parent or guardian's consent.")}</p>}
       {err && <p className="mt-4 text-sm text-red-600">{err}</p>}
     </Modal>
   );
@@ -161,7 +162,7 @@ export function PaymentDialog({ open, onClose, studentId, enrollmentId }: { open
       <Modal open={open} onClose={onClose} title={t("Payment saved")}
         footer={<><button className="btn-secondary" onClick={onClose}>{t("Done")}</button><button className="btn-primary" onClick={() => nav(`/receipt/${saved.id}`)}><Printer size={16} />{t("Print receipt")}</button></>}>
         <div className="flex items-center gap-3">
-          <CheckCircle2 className="text-emerald-600" size={28} />
+          <CheckCircle2 className="text-emerald-700 dark:text-emerald-400" size={28} />
           <div>
             <div className="font-medium">{t("Receipt #{n} was created.", { n: saved.receiptNo })}</div>
             <div className="text-sm text-slate-500">{t("You can print it or save it as a PDF.")}</div>
@@ -191,8 +192,8 @@ export function PaymentDialog({ open, onClose, studentId, enrollmentId }: { open
         {current && (
           <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 p-3 text-center text-sm dark:bg-slate-800/50">
             <div><div className="text-slate-500">{t("Agreed price")}</div><div className="font-semibold">{money(current.enrollment.agreedPrice)}</div></div>
-            <div><div className="text-slate-500">{t("Already paid")}</div><div className="font-semibold text-emerald-600">{money(current.paid)}</div></div>
-            <div><div className="text-slate-500">{t("Remaining balance")}</div><div className="font-semibold text-amber-600">{money(current.balance)}</div></div>
+            <div><div className="text-slate-500">{t("Already paid")}</div><div className="font-semibold text-emerald-700 dark:text-emerald-400">{money(current.paid)}</div></div>
+            <div><div className="text-slate-500">{t("Remaining balance")}</div><div className="font-semibold text-amber-700 dark:text-amber-400">{money(current.balance)}</div></div>
           </div>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
@@ -353,7 +354,7 @@ export function InstallmentPlanDialog({ open, onClose, enrollmentId }: { open: b
           ))}
           <button className="btn-ghost btn-sm" onClick={() => setRows([...rows, { dueDate: addMonths(rows.at(-1)?.dueDate ?? today(), rows.length ? 1 : 0), amount: "" }])}><Plus size={14} />{t("Add installment")}</button>
         </div>
-        <div className={`text-sm ${sel && total === sel.e.agreedPrice ? "text-emerald-600" : "text-amber-600"}`}>{t("Total")}: {money(total)}</div>
+        <div className={`text-sm ${sel && total === sel.e.agreedPrice ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}`}>{t("Total")}: {money(total)}</div>
         {err && <p className="text-sm text-red-600">{err}</p>}
       </div>
     </Modal>

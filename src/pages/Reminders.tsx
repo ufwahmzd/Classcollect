@@ -97,7 +97,7 @@ export default function Reminders() {
                       : <>{i.vars.course} · {i.vars.amount} · {i.kind === "overdue" ? t("{n} days late", { n: num(Number(i.vars.days)) }) : t("Due {d}", { d: String(i.vars.due) })}</>}
                   </div>
                   {i.last && (
-                    <div className={`mt-0.5 flex items-center gap-1 text-xs ${sentToday(i) ? "text-emerald-600" : "text-slate-500"}`} data-testid="last-sent">
+                    <div className={`mt-0.5 flex items-center gap-1 text-xs ${sentToday(i) ? "text-emerald-700 dark:text-emerald-400" : "text-slate-500"}`} data-testid="last-sent">
                       <Check size={13} />{t("Reminded {when} by {who}", { when: date(i.last.at.slice(0, 10)), who: i.last.by || "—" })}
                     </div>
                   )}
