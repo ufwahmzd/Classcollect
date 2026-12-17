@@ -1,3 +1,4 @@
+import { AgreeBox } from "./Legal";
 import { useState } from "react";
 import { signUpCenter } from "../lib/store";
 import { useI18n } from "../lib/i18n";
@@ -14,6 +15,7 @@ export default function CreateCenter() {
   const [sent, setSent] = useState(false);
   const [captcha, setCaptcha] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [agreed, setAgreed] = useState(false);
   const field = (k: keyof typeof f) => ({ value: f[k], onChange: (e: React.ChangeEvent<HTMLInputElement>) => { setF({ ...f, [k]: e.target.value }); setError(null); } });
 
   const submit = async (e: React.FormEvent) => {
@@ -21,6 +23,7 @@ export default function CreateCenter() {
     if (!f.centerName.trim()) return setError(t("Enter your center's name."));
     if (!f.name.trim()) return setError(t("Name is required."));
     if (f.password !== f.confirm) return setError(t("The passwords don't match."));
+    if (!agreed) return setError(t("Please agree to the terms and privacy policy."));
     const missing = captchaMissing(captcha);
     if (missing) return setError(t(missing));
     setBusy(true);
@@ -61,6 +64,7 @@ export default function CreateCenter() {
           </label>
         </div>
         <span className="-mt-3 block text-xs text-slate-500">{t("At least 8 characters, with letters and numbers.")}</span>
+        <AgreeBox checked={agreed} onChange={setAgreed} />
         <Captcha onToken={setCaptcha} resetKey={attempt} />
         {error && <FormError>{error}</FormError>}
         <button className="btn-primary w-full py-2.5" disabled={busy}>{t(busy ? "Creating account…" : "Create account")}</button>

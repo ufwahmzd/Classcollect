@@ -144,7 +144,7 @@ function ApproveDialog({ r, center, onClose }: { r: SubscriptionRequest; center?
         ? <button className="btn-primary" onClick={onClose}>{t("Done")}</button>
         : <><button className="btn-secondary" onClick={onClose}>{t("Cancel")}</button><button className="btn-primary" disabled={busy} onClick={approve}>{t("Yes, I received it")}</button></>}>
       {done ? (
-        <div className="flex gap-3 text-sm"><CheckCircle2 className="shrink-0 text-emerald-600" size={20} />
+        <div className="flex gap-3 text-sm"><CheckCircle2 className="shrink-0 text-emerald-700 dark:text-emerald-400" size={20} />
           {t("Approved. {center} is on the {plan} plan until {date}.", { center: r.centerName ?? "", plan: t(PLAN_NAME[r.plan]), date: done.to ? date(done.to) : "" })}</div>
       ) : (
         <div className="space-y-3 text-sm">
@@ -320,7 +320,7 @@ function PaymentSettings({ initial }: { initial: InstaPaySettings }) {
       )}
       <div className="mt-4 flex items-center gap-3">
         <button className="btn-primary" disabled={busy} onClick={save}>{t("Save payment settings")}</button>
-        {msg && <span className={`flex items-center gap-1 text-sm ${msg.ok ? "text-emerald-600" : "text-red-600"}`}>{msg.ok && <Check size={16} />}{msg.text}</span>}
+        {msg && <span className={`flex items-center gap-1 text-sm ${msg.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-600"}`}>{msg.ok && <Check size={16} />}{msg.text}</span>}
       </div>
     </div>
   );

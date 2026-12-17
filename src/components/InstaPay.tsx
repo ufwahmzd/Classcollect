@@ -139,7 +139,7 @@ export function PayWithInstaPay({ studentId, onClose }: { studentId: string; onC
 
       {step === "done" && (
         <div className="py-2 text-center">
-          <div className="mx-auto grid size-14 place-items-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10"><CheckCircle2 size={28} /></div>
+          <div className="mx-auto grid size-14 place-items-center rounded-full bg-emerald-50 text-emerald-700 dark:text-emerald-400 dark:bg-emerald-500/10"><CheckCircle2 size={28} /></div>
           <h3 className="mt-4 text-lg font-semibold">{t("Payment submitted")}</h3>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{t("{center} will check the transfer and confirm it. Your receipt appears under Payments once it's confirmed.", { center: db.center.name })}</p>
         </div>
@@ -199,7 +199,7 @@ export function InstaPayReview() {
     <>
     {pending.length > 0 && <div className="card mb-6 border-amber-200 dark:border-amber-500/30">
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
-        <Clock size={18} className="text-amber-600" />
+        <Clock size={18} className="text-amber-700 dark:text-amber-400" />
         <h2 className="font-semibold">{t("InstaPay payments to check")}</h2>
         <Badge tone="amber">{pending.length}</Badge>
         <p className="w-full text-sm text-slate-500">{t("Find each transfer in your bank or InstaPay app before approving. Approving records the payment and issues a receipt.")}</p>
@@ -273,7 +273,7 @@ function ApproveDialog({ r, onClose }: { r: PaymentRequest; onClose: () => void 
         ? <>{receipt && <Link className="btn-secondary" to={`/receipt/${receipt.id}`}>{t("Print receipt")}</Link>}<button className="btn-primary" onClick={onClose}>{t("Done")}</button></>
         : <><button className="btn-secondary" onClick={onClose}>{t("Cancel")}</button><button className="btn-primary" disabled={tooMuch} onClick={approve}>{t("Yes, I received it")}</button></>}>
       {done ? (
-        <div className="flex gap-3 text-sm"><CheckCircle2 className="shrink-0 text-emerald-600" size={20} />{receipt ? t("Payment recorded. Receipt #{n}.", { n: receipt.receiptNo }) : t("Payment recorded.")}</div>
+        <div className="flex gap-3 text-sm"><CheckCircle2 className="shrink-0 text-emerald-700 dark:text-emerald-400" size={20} />{receipt ? t("Payment recorded. Receipt #{n}.", { n: receipt.receiptNo }) : t("Payment recorded.")}</div>
       ) : (
         <div className="space-y-3 text-sm">
           <p>{t("Only approve if you can see this transfer in your account:")}</p>

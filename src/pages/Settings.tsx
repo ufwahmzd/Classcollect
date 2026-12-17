@@ -76,7 +76,7 @@ function CenterSettings() {
       <MaterialAccessForm />
       <div className="flex items-center gap-3">
         <button className="btn-primary" onClick={save}>{t("Save changes")}</button>
-        {saved && <span className="flex items-center gap-1 text-sm text-emerald-600"><Check size={16} />{t("Saved")}</span>}
+        {saved && <span className="flex items-center gap-1 text-sm text-emerald-700 dark:text-emerald-400"><Check size={16} />{t("Saved")}</span>}
       </div>
       {mode === "demo" && <div className="mt-8 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-500/30 dark:bg-amber-500/10">
         <div className="font-medium">{t("Demo data")}</div>
@@ -123,7 +123,7 @@ function InstaPaySettingsForm() {
       )}
       <div className="mt-4 flex items-center gap-3">
         <button className="btn-secondary" onClick={save}>{t("Save InstaPay settings")}</button>
-        {msg && <span className={`flex items-center gap-1 text-sm ${msg.ok ? "text-emerald-600" : "text-red-600"}`}>{msg.ok && <Check size={16} />}{msg.text}</span>}
+        {msg && <span className={`flex items-center gap-1 text-sm ${msg.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-600"}`}>{msg.ok && <Check size={16} />}{msg.text}</span>}
       </div>
     </div>
   );
@@ -148,7 +148,7 @@ function MaterialAccessForm() {
       </div>
       <div className="mt-3 flex items-center gap-3">
         <button className="btn-secondary" onClick={() => { mutate((d) => { d.center.materialsAccess = v; }); setSaved(true); }}>{t("Save")}</button>
-        {saved && <span className="flex items-center gap-1 text-sm text-emerald-600"><Check size={16} />{t("Saved")}</span>}
+        {saved && <span className="flex items-center gap-1 text-sm text-emerald-700 dark:text-emerald-400"><Check size={16} />{t("Saved")}</span>}
       </div>
     </div>
   );
@@ -286,7 +286,7 @@ function ReminderSettings() {
       ))}
       <div className="flex items-center gap-3">
         <button className="btn-primary" onClick={save}>{t("Save messages")}</button>
-        {saved && <span className="flex items-center gap-1 text-sm text-emerald-600"><Check size={16} />{t("Saved")}</span>}
+        {saved && <span className="flex items-center gap-1 text-sm text-emerald-700 dark:text-emerald-400"><Check size={16} />{t("Saved")}</span>}
       </div>
     </div>
   );

@@ -112,7 +112,7 @@ export function ClockCard() {
   };
   return (
     <div className={`card flex flex-wrap items-center gap-4 p-5 text-slate-900 dark:text-slate-100 ${open ? "border-emerald-300 dark:border-emerald-500/40" : ""}`} data-testid="clock-card">
-      <div className={`hidden size-12 shrink-0 place-items-center rounded-xl min-[480px]:grid ${open ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10" : "bg-slate-100 text-slate-500 dark:bg-slate-800"}`}><Timer size={22} /></div>
+      <div className={`hidden size-12 shrink-0 place-items-center rounded-xl min-[480px]:grid ${open ? "bg-emerald-50 text-emerald-700 dark:text-emerald-400 dark:bg-emerald-500/10" : "bg-slate-100 text-slate-500 dark:bg-slate-800"}`}><Timer size={22} /></div>
       <div className="min-w-0 flex-1">
         <div className="font-semibold" data-testid="clock-status">{open ? t("Clocked in since {t}", { t: hm(open.start) }) : t("You're clocked out")}</div>
         <div className="text-sm text-slate-500">

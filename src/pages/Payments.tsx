@@ -102,7 +102,7 @@ export default function Payments() {
                     <td><Link to={`/students/${s.id}`} className="font-medium hover:text-brand-600">{s.name}</Link></td>
                     <td className="text-slate-600 dark:text-slate-400">{info.courseName} — {info.groupName}</td>
                     <td>{t(METHOD_LABEL[p.method])}</td>
-                    <td className="num font-semibold text-emerald-600">{money(p.amount)}</td>
+                    <td className="num font-semibold text-emerald-700 dark:text-emerald-400">{money(p.amount)}</td>
                     <td className="whitespace-nowrap text-end">
                       <Link className="icon-btn" to={`/receipt/${p.id}`} title={t("Receipt")} aria-label={t("Receipt")}><Printer size={16} /></Link>
                       <button className="icon-btn hover:text-red-600" onClick={() => remove(p.id, p.receiptNo)} title={t("Delete")} aria-label={t("Delete")}><Trash2 size={16} /></button>
@@ -138,7 +138,7 @@ export default function Payments() {
         )}
         <div className="flex justify-between border-t border-slate-100 px-4 py-3 text-sm dark:border-slate-800">
           <span className="text-slate-500">{tab === "history" ? t("{n} payments", { n: num(history.length) }) : t("{n} enrollments", { n: num(outstanding.length) })}</span>
-          <span className="font-semibold">{t("Total")}: <span className={tab === "history" ? "text-emerald-600" : "text-amber-600"}>{money(tab === "history" ? total : totalOut)}</span></span>
+          <span className="font-semibold">{t("Total")}: <span className={tab === "history" ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}>{money(tab === "history" ? total : totalOut)}</span></span>
         </div>
       </div>
       {pay && <PaymentDialog open studentId={pay.studentId} enrollmentId={pay.enrollmentId} onClose={() => setPay(null)} />}

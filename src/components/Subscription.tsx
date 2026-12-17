@@ -86,7 +86,7 @@ export function SubscriptionTab() {
 
       {pending && (
         <div className="mb-6 flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm dark:border-amber-500/30 dark:bg-amber-500/10" data-testid="sub-pending">
-          <Clock size={18} className="mt-0.5 shrink-0 text-amber-600" />
+          <Clock size={18} className="mt-0.5 shrink-0 text-amber-700 dark:text-amber-400" />
           <div>
             <div className="font-medium">{t("Your payment is waiting for ClassCollect to confirm it")}</div>
             <div className="mt-0.5 text-slate-600 dark:text-slate-300">{money(pending.amount)} · {label(pending)} · <span className="font-mono" dir="ltr">{pending.reference}</span></div>
@@ -113,7 +113,7 @@ export function SubscriptionTab() {
               <div className="flex items-center justify-between"><h3 className="text-lg font-semibold">{t(PLAN_NAME[p])}</h3>{current && <Badge tone="indigo">{t("Current")}</Badge>}</div>
               <div className="mt-2"><span className="text-3xl font-bold">{money(PLANS[p].price)}</span> <span className="text-slate-500">/ {t("month")}</span></div>
               <ul className="mt-4 flex-1 space-y-2 text-sm">
-                {FEATURES[p].map((f) => <li key={f} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-emerald-600" />{t(f)}</li>)}
+                {FEATURES[p].map((f) => <li key={f} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-emerald-700 dark:text-emerald-400" />{t(f)}</li>)}
               </ul>
               {p === "free" ? (
                 <p className="mt-5 text-xs text-slate-500">{t("Centers go back to Free when a paid plan ends.")}</p>
@@ -247,7 +247,7 @@ function PayForPlan({ plan, onClose }: { plan: PaidPlan; onClose: () => void }) 
 
       {step === "done" && (
         <div className="py-2 text-center">
-          <div className="mx-auto grid size-14 place-items-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10"><CheckCircle2 size={28} /></div>
+          <div className="mx-auto grid size-14 place-items-center rounded-full bg-emerald-50 text-emerald-700 dark:text-emerald-400 dark:bg-emerald-500/10"><CheckCircle2 size={28} /></div>
           <h3 className="mt-4 text-lg font-semibold">{t("Payment submitted")}</h3>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{t("ClassCollect will check the transfer and switch your plan once it's confirmed.")}</p>
         </div>

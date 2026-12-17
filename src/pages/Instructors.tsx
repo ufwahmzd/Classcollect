@@ -55,7 +55,7 @@ export default function Instructors() {
                   <td className="num">{num(e.students)}</td>
                   <td className="num">{money(e.earned)}</td>
                   <td className="num">{money(e.paidOut)}</td>
-                  <td className={`num font-semibold ${e.owed > 0 ? "text-amber-600" : ""}`}>{money(e.owed)}</td>
+                  <td className={`num font-semibold ${e.owed > 0 ? "text-amber-700 dark:text-amber-400" : ""}`}>{money(e.owed)}</td>
                   <td>
                     <button className="flex items-center gap-1" onClick={() => setAccount(i)} title={t("Instructor account")}>
                       {i.portal === "active" ? <Badge tone="green">{t("Active")}</Badge> : i.portal === "invited" ? <Badge tone="amber">{t("Invitation pending")}</Badge> : <Badge>{t("No account")}</Badge>}

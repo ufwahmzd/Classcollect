@@ -26,7 +26,7 @@ export function FileChips({ files, onRemove }: { files: FileRef[]; onRemove?: (f
               onClick={async () => setErr(await openFile(f))}>
               <FileText size={16} className="shrink-0 text-slate-400" />
               <span className="truncate" dir="auto">{f.name}</span>
-              <span className="shrink-0 text-xs text-slate-400">{formatBytes(f.size)}</span>
+              <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">{formatBytes(f.size)}</span>
               <Download size={14} className="shrink-0" />
             </button>
             {onRemove && <button type="button" className="icon-btn me-1 size-7 hover:text-red-600" aria-label={t("Remove")} title={t("Remove")} onClick={() => onRemove(f)}><X size={14} /></button>}
@@ -71,7 +71,7 @@ const safeLink = (l: string) => (/^https?:\/\/\S+$/i.test(l) ? l : "");
 export const KIND_ICON = { material: BookOpen, assignment: ClipboardList, test: ListChecks } as const;
 export const KIND_TONE = {
   material: "bg-brand-50 text-brand-600 dark:bg-brand-500/10",
-  assignment: "bg-amber-50 text-amber-600 dark:bg-amber-500/10",
+  assignment: "bg-amber-50 text-amber-700 dark:text-amber-400 dark:bg-amber-500/10",
   test: "bg-sky-50 text-sky-600 dark:bg-sky-500/10",
 } as const;
 export const KIND_LABEL = { material: "Material", assignment: "Assignment", test: "Test" } as const;
@@ -273,7 +273,7 @@ export function ScoresPanel({ m }: { m: Material }) {
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <button className="btn-primary" disabled={busy} onClick={save}>{t("Save scores")}</button>
         <span className="text-sm text-slate-500">{t("{n} of {total} entered", { n: entered.length, total: rows.length })}{avg !== null && ` · ${t("average {a}", { a: (Math.round(avg * 10) / 10) })}`}</span>
-        {msg && <span className={`text-sm ${msg.ok ? "text-emerald-600" : "text-red-600"}`} role="status">{msg.text}</span>}
+        {msg && <span className={`text-sm ${msg.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-600"}`} role="status">{msg.text}</span>}
       </div>
       <p className="mt-2 text-xs text-slate-500">{t("Leave a box empty for a student who didn't sit the test.")}</p>
     </div>
@@ -302,7 +302,7 @@ function GradeForm({ a, max }: { a: Submission; max: number }) {
         <input className="input" dir="auto" maxLength={2000} value={feedback} onChange={(e) => { setFeedback(e.target.value); setMsg(null); }} />
       </label>
       <button className="btn-primary" onClick={save}>{t(a.gradedAt ? "Update grade" : "Save grade")}</button>
-      {msg && <span className={`text-sm ${msg.ok ? "text-emerald-600" : "text-red-600"}`}>{msg.text}</span>}
+      {msg && <span className={`text-sm ${msg.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-600"}`}>{msg.text}</span>}
     </div>
   );
 }
@@ -437,7 +437,7 @@ export function StudentClassroom({ studentId, onPay }: { studentId: string; onPa
                           {a ? (
                             <>
                               <div className="flex flex-wrap items-center gap-2">
-                                <CheckCircle2 size={16} className="text-emerald-600" />
+                                <CheckCircle2 size={16} className="text-emerald-700 dark:text-emerald-400" />
                                 <span>{t("You handed this in on {d}.", { d: date(a.submittedAt.slice(0, 10)) })}</span>
                                 {a.gradedAt && a.score !== undefined && <Badge tone="green">{t("Score: {s}/{n}", { s: a.score, n: m.maxScore ?? 0 })}</Badge>}
                               </div>

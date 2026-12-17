@@ -194,7 +194,7 @@ function ReportEditor({ studentId, month, setMonth }: { studentId: string; month
           {!published && <button className="btn-secondary" disabled={busy} onClick={() => save(true)}>{t("Save and share")}</button>}
           {saved && <Link className="btn-ghost" to={`/report/${saved.id}`}><Printer size={16} />{t("Print / PDF")}</Link>}
           {saved && <span className="text-xs text-slate-500">{t("Last saved {d}", { d: date(saved.updatedAt.slice(0, 10)) })}</span>}
-          {msg && <span className={`text-sm ${msg.ok ? "text-emerald-600" : "text-red-600"}`} role="status">{msg.text}</span>}
+          {msg && <span className={`text-sm ${msg.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-600"}`} role="status">{msg.text}</span>}
         </div>
       </div>
     </div>

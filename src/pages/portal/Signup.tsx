@@ -1,3 +1,4 @@
+import { AgreeBox } from "../Legal";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { signUpInvited } from "../../lib/store";
@@ -21,6 +22,7 @@ export default function InvitedSignup({ staff = false, instructor = false }: { s
   const [sent, setSent] = useState(false);
   const [captcha, setCaptcha] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [agreed, setAgreed] = useState(false);
 
   // Follow the link's email, even if the page was already open.
   const linkEmail = params.get("email");
@@ -32,6 +34,7 @@ export default function InvitedSignup({ staff = false, instructor = false }: { s
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (password !== confirm) return setError(t("The passwords don't match."));
+    if (!agreed) return setError(t("Please agree to the terms and privacy policy."));
     const missing = captchaMissing(captcha);
     if (missing) return setError(t(missing));
     setBusy(true);
@@ -68,6 +71,7 @@ export default function InvitedSignup({ staff = false, instructor = false }: { s
           <span className="label">{t("Confirm password")}<span className="text-red-500"> *</span></span>
           <input className="input py-2.5" type="password" dir="ltr" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
         </label>
+        <AgreeBox checked={agreed} onChange={setAgreed} />
         <Captcha onToken={setCaptcha} resetKey={attempt} />
         {error && <FormError>{error}</FormError>}
         <button className="btn-primary w-full py-2.5" disabled={busy}>{t(busy ? "Creating account…" : "Create account")}</button>

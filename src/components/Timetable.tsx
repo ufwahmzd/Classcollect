@@ -52,7 +52,7 @@ export function Timetable({ items }: { items: TimetableItem[] }) {
 
   return (
     <div className="bg-slate-200 p-2 dark:bg-slate-800" data-testid="timetable">
-     <div className="overflow-x-auto overscroll-x-contain" data-testid="timetable-scroll">
+     <div className="overflow-x-auto overscroll-x-contain rounded focus-visible:outline-2 focus-visible:outline-brand-500" tabIndex={0} role="region" aria-label={t("Weekly timetable")} data-testid="timetable-scroll">
       <table className="w-full border-separate border-spacing-0 text-xs" style={{ minWidth: 112 + periods.length * 152 }}>
         <thead>
           <tr>

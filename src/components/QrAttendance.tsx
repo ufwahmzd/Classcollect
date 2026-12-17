@@ -215,7 +215,7 @@ function QrScreen({ initial, onClose }: { initial: QrState; onClose: () => void 
             {qr.radius != null && (
               <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="qr-place">
                 <span className="inline-flex items-center gap-1 text-brand-600"><MapPin size={14} />{t("Location check: within {n} m", { n: qr.radius })}</span>
-                {qr.farTries > 0 && <span className="text-amber-600">{t("{n} refused for being too far away", { n: num(qr.farTries) })}</span>}
+                {qr.farTries > 0 && <span className="text-amber-700 dark:text-amber-400">{t("{n} refused for being too far away", { n: num(qr.farTries) })}</span>}
               </p>
             )}
           </div>
@@ -227,7 +227,7 @@ function QrScreen({ initial, onClose }: { initial: QrState; onClose: () => void 
           <div className="flex flex-col items-center justify-center">
             {qr.closed ? (
               <div className="grid place-items-center gap-3 py-10 text-center">
-                <CheckCircle2 size={56} className="text-emerald-600" />
+                <CheckCircle2 size={56} className="text-emerald-700 dark:text-emerald-400" />
                 <div className="text-lg font-semibold">{t("{a} of {b} checked in", { a: num(arrived), b: num(students.length) })}</div>
                 <p className="max-w-sm text-sm text-slate-500">{t("Saved to the group's attendance. Your center sees it on the Attendance page.")}</p>
               </div>
@@ -386,7 +386,7 @@ function CheckInDialog({ code, onClose }: { code?: string; onClose: () => void }
     <Modal open onClose={onClose} title={t("Check in to class")}>
       {ok ? (
         <div className="grid place-items-center gap-2 py-4 text-center" data-testid="checkin-result">
-          <CheckCircle2 size={56} className={ok.mark === "late" ? "text-amber-500" : "text-emerald-600"} />
+          <CheckCircle2 size={56} className={ok.mark === "late" ? "text-amber-500" : "text-emerald-700 dark:text-emerald-400"} />
           <div className="text-xl font-bold">{ok.already ? t("You're already checked in") : ok.mark === "late" ? t("Checked in: late") : t("Checked in: present")}</div>
           <p className="text-slate-500" dir="auto">{courseName}{g && <> · {g.name}</>} · {date(ok.date)}</p>
           <button className="btn-primary mt-3" onClick={onClose}>{t("Done")}</button>

@@ -27,7 +27,7 @@ export default function NewPassword() {
     <AuthShell>
       {done ? (
         <div className="text-center">
-          <div className="mx-auto grid size-14 place-items-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10"><CheckCircle2 size={28} /></div>
+          <div className="mx-auto grid size-14 place-items-center rounded-full bg-emerald-50 text-emerald-700 dark:text-emerald-400 dark:bg-emerald-500/10"><CheckCircle2 size={28} /></div>
           <h1 className="mt-5 text-2xl font-bold tracking-tight">{t("Password changed")}</h1>
           <p className="mt-3 text-slate-600 dark:text-slate-300">{t("Use your new password next time you sign in.")}</p>
           <button className="btn-primary mt-6 w-full" onClick={finishRecovery}>{t("Continue")}</button>

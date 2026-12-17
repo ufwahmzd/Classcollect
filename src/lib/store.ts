@@ -549,7 +549,7 @@ export async function signUpCenter(f: { centerName: string; name: string; email:
   const weak = passwordProblem(f.password);
   if (weak) return { error: weak };
   return finishSignUp(await cloud.signUp(f.email.trim().toLowerCase(), f.password, {
-    center_name: f.centerName.trim(), full_name: f.name.trim(), lang: f.lang,
+    center_name: f.centerName.trim(), full_name: f.name.trim(), lang: f.lang, terms_accepted: new Date().toISOString(),
   }, captchaToken));
 }
 
@@ -561,7 +561,7 @@ export async function signUpInvited(email: string, password: string, captchaToke
   const e = email.trim().toLowerCase();
   const weak = passwordProblem(password);
   if (weak) return { error: weak };
-  if (cloud.enabled) return finishSignUp(await cloud.signUp(e, password, {}, captchaToken));
+  if (cloud.enabled) return finishSignUp(await cloud.signUp(e, password, { terms_accepted: new Date().toISOString() }, captchaToken));
 
   const db = loadDemo();
   const ins = db.instructors.find((x) => x.email.trim().toLowerCase() === e && x.portal && x.portal !== "none");

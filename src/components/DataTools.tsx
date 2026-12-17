@@ -92,6 +92,7 @@ function ImportStudents() {
     <section className="rounded-2xl border border-slate-200 p-5 dark:border-slate-700" data-testid="import-section">
       <h3 className="flex items-center gap-2 font-semibold"><Upload size={18} />{t("Import students from Excel")}</h3>
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{t("Bring your existing students in from an Excel (.xlsx) or CSV file. Each row is one student; add a course and group to enroll them, and what they've already paid.")}</p>
+      <p className="mt-2 text-xs text-slate-500 dark:text-slate-400" data-testid="import-consent">{t("Only add people who agreed to your center keeping their details. For students under 18, get a parent or guardian's consent.")}</p>
       <div className="mt-4 flex flex-wrap gap-2">
         <button className="btn-secondary" onClick={template} data-testid="import-template"><FileSpreadsheet size={16} />{t("Download template")}</button>
         <label className="btn-primary cursor-pointer">

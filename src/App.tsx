@@ -30,6 +30,7 @@ import NewPassword from "./pages/NewPassword";
 import PlatformAdmin, { PlatformStandalone } from "./pages/platform/Platform";
 import { LogoMark } from "./components/Logo";
 import Reminders from "./pages/Reminders";
+import Legal from "./pages/Legal";
 
 /** How long the loading screen stays at least, from page start (its bar fills in this time). */
 const SPLASH_MS = 2500;
@@ -58,6 +59,10 @@ export default function App() {
   return (
     <HashRouter>
       <Routes>
+        <Route path="/privacy" element={<Legal page="privacy" />} />
+        <Route path="/terms" element={<Legal page="terms" />} />
+        <Route path="/refunds" element={<Legal page="refunds" />} />
+        <Route path="/cookies" element={<Legal page="cookies" />} />
         {!user && <Route path="/portal/signup" element={<InvitedSignup />} />}
         {!user && <Route path="/join" element={<InvitedSignup staff />} />}
         {!user && <Route path="/teach/signup" element={<InvitedSignup instructor />} />}

@@ -134,7 +134,7 @@ function ResetDialog({ initialEmail, onClose }: { initialEmail: string; onClose:
         : <><button className="btn-secondary" onClick={onClose}>{t("Cancel")}</button><button className="btn-primary" disabled={busy} onClick={() => send()}>{t("Send reset link")}</button></>}>
       {sent ? (
         <div className="flex gap-3 text-sm text-slate-600 dark:text-slate-300">
-          <MailCheck className="shrink-0 text-emerald-600" size={20} />
+          <MailCheck className="shrink-0 text-emerald-700 dark:text-emerald-400" size={20} />
           <span>{t("If {email} has an account, we've sent it a link to choose a new password.", { email: email.trim() })}</span>
         </div>
       ) : (

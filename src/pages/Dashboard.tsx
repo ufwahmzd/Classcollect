@@ -183,7 +183,7 @@ export default function Dashboard() {
       <h2 className="mt-10 mb-4 text-lg font-semibold">{t("Finance")}</h2>
       <div className="grid gap-4 sm:grid-cols-2" data-testid="finance-stats">
         <StatCard label={t("Collected this month")} value={money(stats.collected)} icon={<Wallet size={20} />} tone="green"
-          hintClass={stats.change !== null && stats.change < 0 ? "text-red-600" : "text-emerald-600"}
+          hintClass={stats.change !== null && stats.change < 0 ? "text-red-600" : "text-emerald-700 dark:text-emerald-400"}
           hint={stats.change !== null && (
             <span className="inline-flex items-center gap-1">
               {stats.change < 0 ? <ArrowDownRight size={16} /> : <ArrowUpRight size={16} />}
@@ -218,7 +218,7 @@ export default function Dashboard() {
                     <td><Link to={`/students/${s.id}`} className="font-medium hover:underline">{s.name}</Link> <Link to={`/receipt/${p.id}`} className="text-xs text-brand-600 hover:underline">#{p.receiptNo}</Link></td>
                     <td className="whitespace-nowrap">{date(p.date)}</td>
                     <td>{t(METHOD_LABEL[p.method])}</td>
-                    <td className="num font-semibold text-emerald-600">{money(p.amount)}</td>
+                    <td className="num font-semibold text-emerald-700 dark:text-emerald-400">{money(p.amount)}</td>
                   </tr>
                 ))}
               </tbody>

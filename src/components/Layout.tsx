@@ -1,3 +1,4 @@
+import { LegalLinks } from "../pages/Legal";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { StudentLiveBanner } from "./LiveClass";
@@ -42,9 +43,10 @@ const NAV = [
 export function LangButton({ className, compact }: { className?: string; compact?: boolean }) {
   const { lang, setLang } = useI18n();
   return (
-    <button className={`btn-secondary ${className ?? ""}`} onClick={() => setLang(lang === "ar" ? "en" : "ar")} aria-label="Switch language">
-      <Languages size={16} />
-      <span className={compact ? "hidden sm:inline" : ""}>{lang === "ar" ? "English" : "العربية"}</span>
+    // The button's name is the language it switches to, in that language.
+    <button className={`btn-secondary ${className ?? ""}`} onClick={() => setLang(lang === "ar" ? "en" : "ar")} title={lang === "ar" ? "English" : "العربية"}>
+      <Languages size={16} aria-hidden="true" />
+      <span className={compact ? "max-sm:sr-only" : ""} lang={lang === "ar" ? "en" : "ar"}>{lang === "ar" ? "English" : "العربية"}</span>
     </button>
   );
 }
@@ -97,7 +99,7 @@ function SyncStatus() {
     <span className="hidden items-center gap-1.5 text-xs text-slate-500 sm:flex" aria-live="polite">
       {saving > 0
         ? <><Loader2 size={14} className="animate-spin" />{t("Saving…")}</>
-        : <><CloudCheck size={14} className="text-emerald-600" />{t("All changes saved")}</>}
+        : <><CloudCheck size={14} className="text-emerald-700 dark:text-emerald-400" />{t("All changes saved")}</>}
     </span>
   );
 }
@@ -144,7 +146,7 @@ export function Shell({ title, subtitle, groups, footer, person, tabs, search, s
       <nav className="flex-1 overflow-y-auto px-3 pb-4">
         {visible.map((group) => (
           <div key={group.section} className="mt-3">
-            <div className="px-3 pb-1.5 text-[11px] font-semibold tracking-[.12em] text-slate-500 uppercase">{t(group.section)}</div>
+            <div className="px-3 pb-1.5 text-[11px] font-semibold tracking-[.12em] text-slate-400 uppercase">{t(group.section)}</div>
             {group.items.map((item) => (
               <NavLink
                 key={item.to}
@@ -163,6 +165,7 @@ export function Shell({ title, subtitle, groups, footer, person, tabs, search, s
         ))}
       </nav>
       {footer && <div className="p-3">{footer}</div>}
+      <LegalLinks className="px-5 pb-4 text-slate-400 [&_a:hover]:text-white" />
     </div>
   );
 
@@ -237,7 +240,7 @@ export function Shell({ title, subtitle, groups, footer, person, tabs, search, s
 }
 
 const countBadge = (n: number, title: string, amber?: boolean) => n > 0
-  ? <span className={`nav-badge ms-auto rounded-full px-2 text-xs font-semibold text-white ${amber ? "bg-amber-500" : "bg-white/15"}`} title={title}>{n}</span>
+  ? <span className={`nav-badge ms-auto rounded-full px-2 text-xs font-semibold ${amber ? "bg-amber-400 text-amber-950" : "bg-white/15 text-white"}`} title={title}>{n}</span>
   : undefined;
 
 export function Layout() {
