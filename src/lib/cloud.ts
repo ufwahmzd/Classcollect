@@ -6,6 +6,7 @@
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
 import type { Billing, Center, Db, FileRef, InstaPaySettings, Material, PlanId, Platform, User, QrState, CheckInResult, Spot, ReportSummary, LiveClass, LiveJoin } from "./types";
 import { emptyDb } from "./seed";
+import { identify } from "./analytics";
 
 const URL_ = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? "";
 const KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ?? "";
@@ -59,8 +60,9 @@ export async function init(onSignedOut: () => void): Promise<InitResult> {
   const fromLink = hash.has("access_token") || hash.has("error");
   const type = hash.get("type");
   const c = client();
-  c.auth.onAuthStateChange((event) => {
-    if (event === "SIGNED_OUT") setTimeout(onSignedOut, 0);
+  c.auth.onAuthStateChange((event, session) => {
+    if (event === "SIGNED_OUT") { identify(null); setTimeout(onSignedOut, 0); }
+    else if (session?.user) identify(session.user.id);
   });
   const { data } = await c.auth.getSession();
   let notice: InitResult["notice"] = null;
