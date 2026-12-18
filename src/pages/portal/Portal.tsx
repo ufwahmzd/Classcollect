@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import {
   Wallet, Smartphone, CalendarClock, CalendarCheck, User, MapPin, CalendarDays, Download, BookOpen, ClipboardList, ArrowRight,
-  LayoutGrid, Library, CalendarRange, FileBarChart,
+  LayoutGrid, Library, CalendarRange, FileBarChart, Settings,
 } from "lucide-react";
 import { useDb, useUser } from "../../lib/store";
 import { useI18n } from "../../lib/i18n";
@@ -80,6 +80,9 @@ export function PortalLayout() {
     { section: "Fees", items: [
       { to: "/payments", label: "Payments", icon: Wallet, badge: count(p.waiting, t("Waiting for confirmation"), true) },
       { to: "/installments", label: "Installments", icon: CalendarClock },
+    ] },
+    { section: "Account", items: [
+      { to: "/settings", label: "Settings", icon: Settings },
     ] },
   ];
   return (

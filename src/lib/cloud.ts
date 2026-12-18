@@ -463,6 +463,11 @@ export async function setMeetingUrl(groupId: string, url: string): Promise<void>
   if (error) throw error;
 }
 
+export async function updateMe(name: string, phone: string): Promise<void> {
+  const { error } = await client().rpc("cc_update_me", { p_name: name, p_phone: phone });
+  if (error) throw error;
+}
+
 export async function submitPayment(r: { enrollmentId: string; amount: number; reference: string; senderName: string; paidAt: string }): Promise<string | null> {
   const { error } = await client().rpc("cc_submit_payment", {
     p_enrollment: r.enrollmentId, p_amount: r.amount, p_reference: r.reference, p_sender: r.senderName, p_paid_at: r.paidAt,

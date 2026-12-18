@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { BookOpen, CalendarDays, CalendarRange, ClipboardList, Clock, FileBarChart, LayoutGrid, LogIn, LogOut, Timer, Users } from "lucide-react";
+import { BookOpen, CalendarDays, CalendarRange, ClipboardList, Clock, FileBarChart, LayoutGrid, LogIn, LogOut, Settings, Timer, Users } from "lucide-react";
 import { clock, useDb, useUser } from "../../lib/store";
 import { useI18n } from "../../lib/i18n";
 import { hoursText, instructorGroups, monthShifts, openShift, shiftMinutes, teacherCourses, teacherStudents, upcomingClasses } from "../../lib/logic";
@@ -65,6 +65,9 @@ export function TeacherLayout() {
     ] },
     { section: "Work", items: [
       { to: "/time", label: "Time clock", icon: Clock },
+    ] },
+    { section: "Account", items: [
+      { to: "/settings", label: "Settings", icon: Settings },
     ] },
   ];
   const mine = useMemo(() => me ? teacherStudents(db, me.id) : [], [db, me]);

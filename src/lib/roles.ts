@@ -32,7 +32,8 @@ export function canWrite(role: Role | undefined, col: Collection, op: Op): boole
 /** Pages a role sees in the menu (everyone can open the dashboard). */
 export function canSee(role: Role | undefined, path: string): boolean {
   if (role === "owner" || role === "admin") return true;
-  if (path === "/settings") return false;
+  // Everyone opens Settings for "My account"; only owners and admins see the center tabs.
+  if (path === "/settings") return true;
   if (role === "receptionist") return !["/expenses", "/reports", "/instructors"].includes(path);
   return true;
 }

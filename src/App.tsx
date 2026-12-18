@@ -90,6 +90,7 @@ export default function App() {
             <Route path="payments" element={<PortalPayments />} />
             <Route path="installments" element={<PortalInstallments />} />
             <Route path="checkin" element={null} />
+            <Route path="settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         )}
@@ -102,6 +103,7 @@ export default function App() {
             <Route path="students/:id" element={<TeacherStudent />} />
             <Route path="reports" element={<TeacherReports />} />
             <Route path="time" element={<TeacherTime />} />
+            <Route path="settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         )}
@@ -122,7 +124,7 @@ export default function App() {
             <Route path="expenses" element={<Allowed path="/expenses"><Expenses /></Allowed>} />
             <Route path="reports" element={<Allowed path="/reports"><Reports /></Allowed>} />
             <Route path="instructors" element={<Allowed path="/instructors"><Instructors /></Allowed>} />
-            <Route path="settings" element={<Allowed path="/settings"><SettingsPage /></Allowed>} />
+            <Route path="settings" element={<SettingsPage />} />
             <Route path="platform" element={<AdminOnly><PlatformAdmin /></AdminOnly>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
