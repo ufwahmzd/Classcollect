@@ -1292,6 +1292,42 @@ export async function setMeetingUrl(groupId: string, raw: string): Promise<strin
   }
 }
 
+// ---------------------------------------------------------------- my account
+
+/** A phone number: digits, spaces, +, - and brackets. Matches cc_update_me. */
+export const isPhone = (p: string) => p.length <= 40 && /^[0-9+() -]*$/.test(p);
+
+/**
+ * The signed-in person changes their own details: staff their name, students
+ * and instructors their phone number. Errors are English keys for t().
+ */
+export async function updateMyDetails(f: { name: string; phone: string }): Promise<string | null> {
+  const u = state.user;
+  const name = f.name.trim(), phone = f.phone.trim();
+  if (u?.kind === "staff" && !name) return "Enter your name.";
+  if (u?.kind !== "staff" && !isPhone(phone)) return "Enter a valid phone number.";
+  try {
+    if (state.mode === "cloud") { await cloud.updateMe(name, phone); await reload(); return null; }
+    const draft = structuredClone(state.db);
+    if (u?.kind === "staff") byId(draft.staff, u.staffId)!.name = name;
+    else if (u?.kind === "student") byId(draft.students, u.studentId)!.phone = phone;
+    else if (u?.kind === "instructor") byId(draft.instructors, u.instructorId)!.phone = phone;
+    set({ db: draft });
+    saveDemo(draft);
+    return null;
+  } catch (e) {
+    return state.mode === "cloud" ? cloud.describeError(e) : OOPS;
+  }
+}
+
+/** The signed-in person picks a new password (not in the demo, which has none). */
+export async function changeMyPassword(password: string): Promise<string | null> {
+  if (state.mode !== "cloud") return "The demo has no passwords to change.";
+  const weak = passwordProblem(password);
+  if (weak) return weak;
+  return cloud.updatePassword(password);
+}
+
 /** Online classes running now for the signed-in instructor or student. */
 export async function liveClassesNow(): Promise<LiveClass[] | string> {
   const u = state.user;

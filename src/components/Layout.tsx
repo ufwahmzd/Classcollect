@@ -196,13 +196,13 @@ export function Shell({ title, subtitle, groups, footer, person, tabs, search, s
             <ThemeButton />
             <LangButton className="px-3" compact />
             {person && (
-              <div className="hidden items-center gap-2.5 border-s border-slate-200 ps-3 sm:flex dark:border-white/10">
+              <NavLink to="/settings?tab=account" title={t("My account")} className="hidden items-center gap-2.5 rounded-xl border-s border-slate-200 ps-3 pe-2 py-1 hover:bg-slate-100 sm:flex dark:border-white/10 dark:hover:bg-white/5">
                 <div className="grid size-9 place-items-center rounded-full bg-slate-900 font-semibold text-white dark:bg-cloud dark:text-brand-900">{person.name.charAt(0)}</div>
                 <div className="leading-tight">
                   <div className="text-sm font-medium">{person.name}</div>
                   <span className="text-xs text-slate-500 dark:text-slate-400">{person.sub}</span>
                 </div>
-              </div>
+              </NavLink>
             )}
             <button className="icon-btn size-9" onClick={signOut} aria-label={t("Sign out")} title={t("Sign out")}><LogOut size={18} /></button>
           </div>
@@ -280,7 +280,7 @@ export function Layout() {
           .map((c) => ({ id: "c:" + c.id, label: c.name, sub: t("{n} groups", { n: db.groups.filter((g) => g.courseId === c.id).length }), to: `/courses/${c.id}`, icon: BookOpen, group: "Courses" })),
       ]}
       person={me && { name: me.name, sub: t(me.role.charAt(0).toUpperCase() + me.role.slice(1)) }}
-      footer={canSee(me?.role, "/settings") && (
+      footer={(me?.role === "owner" || me?.role === "admin") && (
         <NavLink to="/settings?tab=subscription" className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[.04] px-4 py-3 text-sm hover:bg-white/[.08]">
           <span className="text-slate-400">{t("Current plan")}</span>
           <span className="font-semibold text-white">{t(PLAN_NAME[effectivePlan(db.center)])}</span>

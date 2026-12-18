@@ -2118,3 +2118,32 @@ grant execute on function public.cc_live_now() to authenticated;
 grant execute on function public.cc_live_join(text) to authenticated;
 revoke all on function public.cc_set_meeting_url(text, text) from public, anon;
 grant execute on function public.cc_set_meeting_url(text, text) to authenticated;
+
+-- ---------------------------------------------------------------- my account
+-- The signed-in person changes their own details from Settings → My account:
+-- staff their name, students and instructors their phone number. Their email
+-- (how they sign in) and everything else stay with the center.
+
+create or replace function public.cc_update_me(p_name text, p_phone text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  m public.memberships;
+  n text := trim(coalesce(p_name, ''));
+  ph text := trim(coalesce(p_phone, ''));
+begin
+  select * into m from public.memberships where user_id = auth.uid();
+  if m.user_id is null then raise exception 'CC_FORBIDDEN: no account'; end if;
+  if m.kind = 'staff' then
+    if length(n) = 0 or length(n) > 200 then raise exception 'CC_INVALID: name'; end if;
+    update public.records set data = jsonb_set(data, '{name}', to_jsonb(n))
+      where center_id = m.center_id and collection = 'staff' and id = m.record_id;
+  else
+    if length(ph) > 40 or ph !~ '^[0-9+() -]*$' then raise exception 'CC_INVALID: phone'; end if;
+    update public.records set data = jsonb_set(data, '{phone}', to_jsonb(ph))
+      where center_id = m.center_id and id = m.record_id
+        and collection = case m.kind when 'student' then 'students' else 'instructors' end;
+  end if;
+end $$;
+
+revoke all on function public.cc_update_me(text, text) from public, anon;
+grant execute on function public.cc_update_me(text, text) to authenticated;

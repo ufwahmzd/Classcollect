@@ -12,8 +12,9 @@ import { byId } from "../lib/lookup";
 import { DEFAULT_TEMPLATES, fillTemplate } from "../lib/reminders";
 import type { ReminderKind } from "../lib/types";
 import { DataTab } from "../components/DataTools";
+import { MyAccount } from "../components/Account";
 
-type Tab = "center" | "staff" | "subscription" | "reminders" | "data";
+type Tab = "account" | "center" | "staff" | "subscription" | "reminders" | "data";
 const ROLES: Role[] = ["owner", "admin", "accountant", "receptionist"];
 const ROLE_HELP: Record<Role, string> = {
   owner: "Full access, including billing and staff",
@@ -22,19 +23,33 @@ const ROLE_HELP: Record<Role, string> = {
   receptionist: "Students, enrollments, attendance and recording payments",
 };
 
+/**
+ * Settings. Everyone signed in gets "My account"; owners and admins also
+ * manage the center here. Students and instructors open it from their own menus.
+ */
 export default function SettingsPage() {
   const { t } = useI18n();
+  const db = useDb();
+  const { user } = useAppState();
+  const role = roleOf(db, user);
+  const manager = role === "owner" || role === "admin";
   const [params, setParams] = useSearchParams();
-  const tab = (params.get("tab") as Tab) || "center";
+  const tabs: { key: Tab; label: string }[] = [
+    ...(manager ? [
+      { key: "center" as const, label: t("Center") }, { key: "staff" as const, label: t("Staff & roles") }, { key: "subscription" as const, label: t("Subscription") },
+      { key: "reminders" as const, label: t("Reminders") }, { key: "data" as const, label: t("Import & backup") },
+    ] : []),
+    { key: "account", label: t("My account") },
+  ];
+  const asked = params.get("tab") as Tab;
+  const tab = tabs.some((x) => x.key === asked) ? asked : tabs[0].key;
   return (
     <>
-      <PageHeader title={t("Settings")} subtitle={t("Center details, staff and subscription")} />
+      <PageHeader title={t("Settings")} subtitle={t(manager ? "Center details, staff and subscription" : "Your account and preferences")} />
       <div className="card">
-        <Tabs value={tab} onChange={(k) => setParams({ tab: k })} tabs={[
-          { key: "center", label: t("Center") }, { key: "staff", label: t("Staff & roles") }, { key: "subscription", label: t("Subscription") },
-          { key: "reminders", label: t("Reminders") }, { key: "data", label: t("Import & backup") },
-        ]} />
+        <Tabs value={tab} onChange={(k) => setParams({ tab: k })} tabs={tabs} />
         <div className="p-5">
+          {tab === "account" && <MyAccount />}
           {tab === "center" && <CenterSettings />}
           {tab === "staff" && <StaffSettings />}
           {tab === "subscription" && <SubscriptionTab />}
