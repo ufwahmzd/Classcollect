@@ -6,19 +6,24 @@ import tailwindcss from "@tailwindcss/vite";
  * Security headers for the built site. GitHub Pages can't send custom
  * response headers, so the ones a page can set itself go in <meta> tags:
  * a Content Security Policy (only our own scripts run, and the page only
- * talks to our Supabase project) and a referrer policy.
+ * talks to our Supabase project and, when configured, PostHog) and a referrer policy.
  */
 function securityHeaders(env: Record<string, string>): Plugin {
   const supabase = (env.VITE_SUPABASE_URL ?? "").trim().replace(/\/+$/, "");
   const captcha = (env.VITE_TURNSTILE_SITE_KEY ?? "").trim() ? "https://challenges.cloudflare.com" : "";
+  // PostHog analytics (EU): events go to the ingestion host; recordings and
+  // surveys load extra scripts from its assets host.
+  const posthog = (env.VITE_POSTHOG_KEY ?? "").trim()
+    ? [(env.VITE_POSTHOG_HOST ?? "").trim().replace(/\/+$/, "") || "https://eu.i.posthog.com", "https://eu-assets.i.posthog.com"]
+    : [];
   const csp = [
     "default-src 'self'",
-    `script-src 'self'${captcha ? " " + captcha : ""}`,
+    `script-src 'self'${captcha ? " " + captcha : ""}${posthog.length ? " " + posthog[1] : ""}`,
     // Inline style attributes are used for chart bars and progress widths.
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self'",
-    `connect-src 'self'${supabase ? ` ${supabase} ${supabase.replace(/^https:/, "wss:")}` : ""}`,
+    `connect-src 'self'${supabase ? ` ${supabase} ${supabase.replace(/^https:/, "wss:")}` : ""}${posthog.map((h) => " " + h).join("")}`,
     `frame-src ${captcha || "'none'"}`,
     "object-src 'none'",
     "base-uri 'self'",

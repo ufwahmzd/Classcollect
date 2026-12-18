@@ -1,7 +1,7 @@
 // ClassCollect's legal pages: privacy, terms, refunds and cookies, in English
 // and Arabic. Written for how the app actually works today (Supabase for data
 // and sign-in, Brevo for email, GitHub Pages for the site, Zoom and WhatsApp
-// only when a person opens them; no ads, analytics or tracking).
+// only when a person opens them, PostHog for product analytics; no ads).
 //
 // These are a starting point, not legal advice: have them checked by a lawyer
 // in Egypt before relying on them, and fill in the business details below.
@@ -13,7 +13,7 @@ export const OPERATOR = {
   country: { en: "Arab Republic of Egypt", ar: "جمهورية مصر العربية" },
   address: "",
   registration: "", // e.g. commercial register or tax card number
-  updated: "2026-12-17",
+  updated: "2026-12-18",
 };
 
 export type LegalPage = "privacy" | "terms" | "refunds" | "cookies";
@@ -44,12 +44,13 @@ const en: Record<LegalPage, Doc> = {
         "To send account emails: confirming an email address, invitations and password resets.",
         "To keep the service secure, for example limiting repeated sign-in attempts.",
         "Location is only used when an instructor turns the location check on, and the phone asks for permission first.",
-      ], p: ["We do not sell information, show ads, or use analytics or tracking tools."] },
+      ], p: ["We do not sell information or show ads. We use PostHog to understand how the app is used (which pages are opened and which buttons are tapped) so we can improve it. Text on the screen and what you type are hidden from it."] },
       { h: "Who we share it with", p: ["Only the providers needed to run ClassCollect, each under their own privacy terms:"], list: [
         "Supabase: our database, file storage and sign-in provider. Its servers may be outside Egypt.",
         "Brevo: sends our account emails (it receives the email address and the email).",
         "GitHub Pages: hosts the website, so it receives visitors' IP addresses like any web server.",
         "Zoom and WhatsApp: only when someone taps a Zoom link or a WhatsApp reminder, which opens that app under its own terms.",
+        "PostHog: product analytics, hosted in the EU. It receives your account id (not your name or email), the pages you open, the buttons you tap, your device and browser type and your IP address.",
       ] },
       { h: "How long we keep it", p: [
         "As long as the center uses ClassCollect. Centers can edit or delete records at any time and can download a full copy (Settings → Import & backup).",
@@ -116,7 +117,7 @@ const en: Record<LegalPage, Doc> = {
   },
   cookies: {
     title: "Cookie policy",
-    intro: "ClassCollect does not use cookies for advertising, analytics or tracking, and doesn't load any third-party trackers. That's why there is no cookie banner.",
+    intro: "ClassCollect does not use cookies for advertising. It uses PostHog analytics, which stores an anonymous id in your browser so it can tell visits apart and see how the app is used.",
     sections: [
       { h: "What the app stores in your browser", p: ["The app keeps a few things in your browser's local storage, which works like cookies and is needed for the app to work:"], list: [
         "Your sign-in, so you stay signed in.",
@@ -124,6 +125,7 @@ const en: Record<LegalPage, Doc> = {
         "Changes waiting to be saved while you're offline.",
         "In the demo: the sample data you try things with.",
         "If you install the app: its files, so it opens quickly and works offline.",
+        "Analytics: a PostHog cookie and local-storage entry with an anonymous id and your session.",
       ] },
       { h: "Your choices", p: ["You can clear these at any time in your browser's settings, or by signing out. Clearing them signs you out and resets your language and theme; it doesn't delete anything from your center's records."] },
       { h: "Other services", p: ["Zoom, WhatsApp and InstaPay links open those services, which use their own cookies under their own policies."] },
@@ -153,12 +155,13 @@ const ar: Record<LegalPage, Doc> = {
         "لإرسال رسائل الحساب: تأكيد البريد الإلكتروني والدعوات وإعادة تعيين كلمة المرور.",
         "للحفاظ على أمان الخدمة، مثل الحد من محاولات تسجيل الدخول المتكررة.",
         "يُستخدم الموقع فقط عندما يفعّل المدرب التحقق من الموقع، ويطلب الهاتف الإذن أولًا.",
-      ], p: ["لا نبيع المعلومات، ولا نعرض إعلانات، ولا نستخدم أدوات تحليل أو تتبّع."] },
+      ], p: ["لا نبيع المعلومات ولا نعرض إعلانات. نستخدم PostHog لفهم طريقة استخدام التطبيق (الصفحات التي تُفتح والأزرار التي يُضغط عليها) لنحسّنه. النصوص المعروضة على الشاشة وما تكتبه مخفية عنه."] },
       { h: "مع من نشاركها", p: ["فقط مع مزوّدي الخدمات اللازمين لتشغيل ClassCollect، ولكل منهم شروط خصوصية خاصة به:"], list: [
         "Supabase: قاعدة البيانات وتخزين الملفات وتسجيل الدخول. قد تكون خوادمه خارج مصر.",
         "Brevo: يرسل رسائل الحساب (يستلم عنوان البريد والرسالة).",
         "GitHub Pages: يستضيف الموقع، لذا يستلم عناوين IP للزوار مثل أي خادم ويب.",
         "Zoom وواتساب: فقط عندما يضغط شخص على رابط Zoom أو تذكير واتساب، فيُفتح ذلك التطبيق وفق شروطه.",
+        "PostHog: تحليلات استخدام التطبيق، خوادمه في الاتحاد الأوروبي. يستلم معرّف حسابك (وليس اسمك أو بريدك)، والصفحات التي تفتحها، والأزرار التي تضغطها، ونوع جهازك ومتصفحك، وعنوان IP.",
       ] },
       { h: "مدة الاحتفاظ", p: [
         "طوال فترة استخدام المركز لـ ClassCollect. يمكن للمركز تعديل السجلات أو حذفها في أي وقت وتنزيل نسخة كاملة (الإعدادات ← الاستيراد والنسخ الاحتياطي).",
@@ -225,7 +228,7 @@ const ar: Record<LegalPage, Doc> = {
   },
   cookies: {
     title: "سياسة ملفات تعريف الارتباط",
-    intro: "لا يستخدم ClassCollect ملفات تعريف الارتباط (الكوكيز) للإعلانات أو التحليلات أو التتبع، ولا يحمّل أي أدوات تتبع من جهات خارجية، ولهذا لا يظهر شريط موافقة على الكوكيز.",
+    intro: "لا يستخدم ClassCollect ملفات تعريف الارتباط (الكوكيز) للإعلانات. يستخدم تحليلات PostHog، التي تحفظ معرّفًا مجهولًا في متصفحك لتميّز الزيارات وتعرف كيف يُستخدم التطبيق.",
     sections: [
       { h: "ما يحفظه التطبيق في متصفحك", p: ["يحفظ التطبيق بعض الأشياء في التخزين المحلي للمتصفح، وهو يشبه الكوكيز وضروري لعمل التطبيق:"], list: [
         "تسجيل دخولك، لتظل مسجلًا.",
@@ -233,6 +236,7 @@ const ar: Record<LegalPage, Doc> = {
         "التغييرات التي تنتظر الحفظ أثناء انقطاع الإنترنت.",
         "في النسخة التجريبية: البيانات التجريبية التي تجرّب عليها.",
         "إذا ثبّتّ التطبيق: ملفاته، ليفتح بسرعة ويعمل دون إنترنت.",
+        "التحليلات: ملف كوكيز وإدخال في التخزين المحلي من PostHog يحتويان على معرّف مجهول وجلستك.",
       ] },
       { h: "خياراتك", p: ["يمكنك مسحها في أي وقت من إعدادات المتصفح أو بتسجيل الخروج. مسحها يسجّل خروجك ويعيد ضبط اللغة والمظهر، ولا يحذف شيئًا من سجلات مركزك."] },
       { h: "خدمات أخرى", p: ["روابط Zoom وواتساب وInstaPay تفتح تلك الخدمات، وهي تستخدم ملفات تعريف الارتباط الخاصة بها وفق سياساتها."] },

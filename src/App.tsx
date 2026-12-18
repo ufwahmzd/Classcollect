@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
+import { HashRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { pageView } from "./lib/analytics";
 import { useAppState, useDb, usePlatform } from "./lib/store";
 import { canSee, roleOf } from "./lib/roles";
 import type { ReactNode } from "react";
@@ -47,6 +48,13 @@ function hideSplash() {
   }, wait);
 }
 
+/** Sends an analytics page view whenever the route changes. */
+function PageViews() {
+  const { pathname } = useLocation();
+  useEffect(() => { pageView(); }, [pathname]);
+  return null;
+}
+
 // Hash-based URLs (#/students) so the app works on GitHub Pages without server rewrites.
 export default function App() {
   const { user, loading, recovery } = useAppState();
@@ -58,6 +66,7 @@ export default function App() {
   if (recovery && user) return <NewPassword />;
   return (
     <HashRouter>
+      <PageViews />
       <Routes>
         <Route path="/privacy" element={<Legal page="privacy" />} />
         <Route path="/terms" element={<Legal page="terms" />} />
