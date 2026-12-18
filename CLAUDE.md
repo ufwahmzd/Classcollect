@@ -1,0 +1,53 @@
+# ClassCollect: notes for Claude
+
+Read this first in every session. Keep it up to date when something here changes.
+
+## Working with the owner
+
+- They study Business Information Systems (accounting, e-commerce, macroeconomics,
+  corporate finance this semester). Explain in plain words; link ideas to those
+  subjects when it helps.
+- **Send a push notification (PushNotification tool) when a long change is done**
+  (feature merged and deployed) or when you need their decision. Not for quick answers.
+- Shipping: work on the session's `claude/...` branch, open a pull request to `main`
+  with `gh api`, merge it when they ask, then wait for the "Deploy ClassCollect"
+  workflow and check the live site. After a merge, restart the branch from `main`.
+- They like changes tested for real: Playwright against the live site
+  (https://ufwahmzd.github.io/Classcollect/) using the demo buttons on the sign-in
+  page, in English and Arabic, desktop and phone.
+
+## The app
+
+- React 18 + Vite + Tailwind 4 + TypeScript, `HashRouter` (#/path) on GitHub Pages.
+  `npm run build` type-checks and builds; CI also runs `npm audit --audit-level=high`.
+- Data and sign-in: Supabase project `gndmqeundmeimypedbgz`. Public keys are in
+  `.env.production`. All rules live in `supabase/schema.sql` (safe to re-run).
+  Students and instructors have **no table access**: they go through `cc_*`
+  security-definer functions. Staff roles (owner, admin, accountant, receptionist)
+  are in `src/lib/roles.ts` and mirrored by `cc_can_write` in SQL.
+- **Changing `schema.sql` is not enough: the live database must be updated too.**
+  Ask first, then run the new SQL through the Supabase Management API
+  (`POST https://api.supabase.com/v1/projects/gndmqeundmeimypedbgz/database/query`,
+  the proxy adds the auth). Test database changes inside a `do $$ ... raise exception $$`
+  block so everything rolls back, and never print real people's data.
+- Demo mode keeps sample data in the browser (`classcollect.demo.*` in localStorage);
+  demo accounts are listed in README.md.
+- Every screen string goes through `t()`; add the Arabic in `src/lib/ar.ts`.
+- Legal pages (privacy, terms, refunds, cookies, English + Arabic) are in
+  `src/lib/legal.ts`. Update them, and `OPERATOR.updated`, whenever data
+  handling changes. They're meant to be checked by a lawyer in Egypt (Law 151/2020).
+- Security headers are `<meta>` tags built in `vite.config.ts`; any new outside
+  service must be added to its Content Security Policy or the browser blocks it.
+
+## Decisions so far
+
+- **PostHog analytics (Dec 2026):** EU cloud, key in `.env.production`, code in
+  `src/lib/analytics.ts`. The owner chose to track everyone with no consent banner;
+  legal pages say so. Screen text and inputs are masked; people are identified by
+  account id only. Headless browsers are dropped as bots, so tests must hide
+  `navigator.webdriver` to see events. Demo visitors are counted too (not yet tagged).
+- **My account tab (Dec 2026):** Settings → My account for every role
+  (`src/components/Account.tsx`). Staff can edit their name; students and
+  instructors their phone, through `cc_update_me` (live). Email and student or
+  instructor names stay with the center. Password change uses Supabase
+  `updateUser`; not yet tried with a real account.
