@@ -119,11 +119,12 @@
       dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100;
     @media (pointer: coarse) { min-height: 44px; }
   }
-  /* Touch screens: every button and dropdown is at least 44px, including
-     small text buttons and chips. A mouse keeps the dense layout. */
+  /* Touch screens: every button and dropdown is at least 44px tall, including
+     small text buttons and chips. A mouse keeps the dense layout. Only height
+     here: a min-width on every button would let rows of tabs squash their
+     labels on top of each other (icon-only buttons get their width from .icon-btn). */
   @media (pointer: coarse) {
     :where(main, header, [role="dialog"]) :where(button, select) { min-height: 44px; }
-    :where(main, header, [role="dialog"]) button { min-width: 44px; }
   }
   .label { @apply mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300; }
 

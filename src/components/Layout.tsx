@@ -44,7 +44,7 @@ export function LangButton({ className, compact }: { className?: string; compact
   const { lang, setLang } = useI18n();
   return (
     // The button's name is the language it switches to, in that language.
-    <button className={`btn-secondary ${className ?? ""}`} onClick={() => setLang(lang === "ar" ? "en" : "ar")} title={lang === "ar" ? "English" : "العربية"}>
+    <button className={`btn-secondary min-w-11 ${className ?? ""}`} onClick={() => setLang(lang === "ar" ? "en" : "ar")} title={lang === "ar" ? "English" : "العربية"}>
       <Languages size={16} aria-hidden="true" />
       <span className={compact ? "max-sm:sr-only" : ""} lang={lang === "ar" ? "en" : "ar"}>{lang === "ar" ? "English" : "العربية"}</span>
     </button>

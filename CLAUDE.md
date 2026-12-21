@@ -41,8 +41,9 @@ Read this first in every session. Keep it up to date when something here changes
   header names onto cells), so never make a table that needs a sideways swipe.
   Money comes from `money()` (non-breaking space) and big numbers use `.figure`, so
   amounts never wrap. Number fields get `inputMode`, phone fields `type="tel"`.
-  On touch screens buttons, fields and tabs are at least 44px (CSS does it; a mouse
-  keeps the compact size). Anything fixed to the bottom of the screen pads for
+  On touch screens buttons, fields and tabs are at least 44px tall (CSS does it; a
+  mouse keeps the compact size). Never set a min-width on all buttons: it overrides
+  the browser's "don't shrink below the text" rule and squashes tab rows. Anything fixed to the bottom of the screen pads for
   `env(safe-area-inset-bottom)`.
 - Security headers are `<meta>` tags built in `vite.config.ts`; any new outside
   service must be added to its Content Security Policy or the browser blocks it.

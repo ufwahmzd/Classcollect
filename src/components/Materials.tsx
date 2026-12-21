@@ -507,7 +507,7 @@ export function MaterialFilters({ kind, setKind, courses, course, setCourse }: {
   const { t } = useI18n();
   const chip = (k: KindFilter, label: string, Icon?: typeof BookOpen) => (
     <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}
-      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm ${kind === k ? "border-brand-600 bg-brand-50 font-medium text-brand-700 dark:bg-brand-600/20 dark:text-white" : "border-slate-200 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:text-slate-300"}`}>
+      className={`inline-flex min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full border px-3 py-1 text-sm ${kind === k ? "border-brand-600 bg-brand-50 font-medium text-brand-700 dark:bg-brand-600/20 dark:text-white" : "border-slate-200 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:text-slate-300"}`}>
       {Icon && <Icon size={14} />}{label}
     </button>
   );
