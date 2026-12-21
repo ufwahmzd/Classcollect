@@ -69,7 +69,7 @@ export default function ReceiptPage() {
 
         <div className="my-5 flex items-center justify-between rounded-xl bg-brand-50 px-6 py-5">
           <span className="font-semibold text-brand-900">{t("Amount paid")}</span>
-          <span className="text-3xl font-bold text-brand-900">{money(p.amount)}</span>
+          <span className="text-3xl font-bold whitespace-nowrap text-brand-900">{money(p.amount)}</span>
         </div>
 
         <section className="border-t border-slate-200 pt-3">

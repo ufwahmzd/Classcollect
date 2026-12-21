@@ -83,7 +83,7 @@ function ExpenseDialog({ expense, onClose }: { expense?: Expense; onClose: () =>
             {CATS.map((c) => <option key={c} value={c}>{t(CAT_LABEL[c])}</option>)}
           </select>
         </Field>
-        <Field label={t("Amount")} required><input className="input" type="number" min="0" step="0.01" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+        <Field label={t("Amount")} required><input className="input" type="number" inputMode="decimal" min="0" step="0.01" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
         <Field label={t("Description")}><input className="input" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
       </div>
       {err && <p className="mt-4 text-sm text-red-600">{err}</p>}

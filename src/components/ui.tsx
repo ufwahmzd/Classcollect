@@ -94,13 +94,13 @@ export function StatCard({ label, value, hint, icon, tone = "indigo", hintClass,
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="text-sm font-medium text-slate-500 dark:text-slate-400">{label}</div>
-          <div className="mt-2 text-2xl font-bold tracking-tight tabular-nums [overflow-wrap:anywhere] sm:text-3xl">{value}</div>
+          <div className="figure mt-2 font-bold tracking-tight tabular-nums">{value}</div>
         </div>
         <div className={`hidden size-11 shrink-0 place-items-center rounded-2xl min-[400px]:grid ${TONES[tone]}`}>{icon}</div>
       </div>
       {hint && <div className={`mt-3 text-sm [overflow-wrap:anywhere] ${hintClass ?? "text-slate-500 dark:text-slate-400"}`}>{hint}</div>}
     </>);
-  const cls = "card group block min-w-0 p-4 transition-transform duration-200 hover:-translate-y-0.5 sm:p-5";
+  const cls = "card @container group block min-w-0 p-4 transition-transform duration-200 hover:-translate-y-0.5 sm:p-5";
   return href ? <Link to={href} className={cls}>{body}</Link> : <div className={cls}>{body}</div>;
 }
 
@@ -189,8 +189,8 @@ export function Modal({ open, onClose, title, children, footer, wide }: { open: 
           <h2 className="min-w-0 text-lg font-semibold [overflow-wrap:anywhere]">{title}</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Close"><X size={18} /></button>
         </div>
-        <div className="min-h-0 overflow-y-auto px-6 py-5">{children}</div>
-        {footer && <div className="flex shrink-0 flex-wrap justify-end gap-2 rounded-b-2xl border-t border-slate-200 bg-slate-50 px-6 py-4 dark:border-slate-800 dark:bg-slate-900/60">{footer}</div>}
+        <div className={`min-h-0 overflow-y-auto px-6 py-5 ${footer ? "" : "pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5"}`}>{children}</div>
+        {footer && <div className="flex shrink-0 flex-wrap justify-end gap-2 rounded-b-2xl border-t border-slate-200 bg-slate-50 px-6 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4 dark:border-slate-800 dark:bg-slate-900/60">{footer}</div>}
       </div>
     </div>,
     document.body,

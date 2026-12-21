@@ -34,7 +34,7 @@ export default function Courses() {
                 {running > 0 && <Badge tone="green">{t("Running")}</Badge>}
               </div>
               <p className="mt-1 line-clamp-2 text-sm text-slate-500">{c.description}</p>
-              <div className="mt-4 text-2xl font-bold">{money(c.price)}</div>
+              <div className="mt-4 text-2xl font-bold whitespace-nowrap">{money(c.price)}</div>
               <div className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-4 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-400">
                 <span className="flex items-center gap-1.5"><Clock size={15} />{t("{n} weeks", { n: num(c.durationWeeks) })}</span>
                 <span className="flex items-center gap-1.5"><GraduationCap size={15} />{ins?.name ?? "—"}</span>

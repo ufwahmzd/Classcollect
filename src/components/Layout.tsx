@@ -208,7 +208,7 @@ export function Shell({ title, subtitle, groups, footer, person, tabs, search, s
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-7xl px-4 pt-6 pb-28 sm:px-6 sm:pt-8 lg:px-10 lg:pb-10">
+      <main className="mx-auto max-w-7xl px-4 pt-6 pb-[calc(7.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-8 lg:px-10 lg:pb-10">
         {user?.kind === "student" && <StudentLiveBanner />}
         <div key={loc.pathname} className="page-enter">
           <Outlet />

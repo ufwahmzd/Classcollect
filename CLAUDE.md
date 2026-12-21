@@ -36,6 +36,14 @@ Read this first in every session. Keep it up to date when something here changes
 - Legal pages (privacy, terms, refunds, cookies, English + Arabic) are in
   `src/lib/legal.ts`. Update them, and `OPERATOR.updated`, whenever data
   handling changes. They're meant to be checked by a lawyer in Egypt (Law 151/2020).
+- **Phone rules (check new screens at 375px wide):** tables use `className="table"`,
+  which turns rows into labelled cards under 640px (`src/lib/tableCards.ts` copies
+  header names onto cells), so never make a table that needs a sideways swipe.
+  Money comes from `money()` (non-breaking space) and big numbers use `.figure`, so
+  amounts never wrap. Number fields get `inputMode`, phone fields `type="tel"`.
+  On touch screens buttons, fields and tabs are at least 44px (CSS does it; a mouse
+  keeps the compact size). Anything fixed to the bottom of the screen pads for
+  `env(safe-area-inset-bottom)`.
 - Security headers are `<meta>` tags built in `vite.config.ts`; any new outside
   service must be added to its Content Security Policy or the browser blocks it.
 

@@ -55,7 +55,7 @@ export default function CourseDetail() {
           <button className="btn-ghost hover:text-red-600" onClick={removeCourse}><Trash2 size={16} />{t("Delete")}</button>
         </>} />
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="card p-5"><div className="text-sm text-slate-500">{t("Price")}</div><div className="mt-1 text-xl font-bold">{money(c.price)}</div></div>
+        <div className="card p-5"><div className="text-sm text-slate-500">{t("Price")}</div><div className="mt-1 text-xl font-bold whitespace-nowrap">{money(c.price)}</div></div>
         <div className="card p-5"><div className="text-sm text-slate-500">{t("Duration (weeks)")}</div><div className="mt-1 text-xl font-bold">{t("{n} weeks", { n: num(c.durationWeeks) })}</div></div>
         <div className="card p-5"><div className="text-sm text-slate-500">{t("Instructor")}</div><div className="mt-1 text-xl font-bold">{ins?.name ?? "—"}</div></div>
       </div>

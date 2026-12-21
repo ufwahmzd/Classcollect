@@ -111,7 +111,7 @@ export function SubscriptionTab() {
           return (
             <div key={p} data-testid={`plan-${p}`} className={`flex flex-col rounded-xl border p-5 ${current ? "border-brand-600 ring-2 ring-brand-600/20" : "border-slate-200 dark:border-slate-800"}`}>
               <div className="flex items-center justify-between"><h3 className="text-lg font-semibold">{t(PLAN_NAME[p])}</h3>{current && <Badge tone="indigo">{t("Current")}</Badge>}</div>
-              <div className="mt-2"><span className="text-3xl font-bold">{money(PLANS[p].price)}</span> <span className="text-slate-500">/ {t("month")}</span></div>
+              <div className="mt-2"><span className="text-3xl font-bold whitespace-nowrap">{money(PLANS[p].price)}</span> <span className="text-slate-500">/ {t("month")}</span></div>
               <ul className="mt-4 flex-1 space-y-2 text-sm">
                 {FEATURES[p].map((f) => <li key={f} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-emerald-700 dark:text-emerald-400" />{t(f)}</li>)}
               </ul>
