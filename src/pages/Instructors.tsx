@@ -103,7 +103,7 @@ function InstructorDialog({ instructor, onClose }: { instructor?: Instructor; on
       footer={<><button className="btn-secondary" onClick={onClose}>{t("Cancel")}</button><button className="btn-primary" onClick={save}>{t("Save")}</button></>}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("Full name")} required className="sm:col-span-2"><input className="input" dir="auto" maxLength={200} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-        <Field label={t("Phone")}><input className="input" dir="ltr" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
+        <Field label={t("Phone")}><input className="input" dir="ltr" type="tel" autoComplete="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
         <Field label={t("Email")} hint={instructor?.portal === "active" ? t("Used to sign in, so it can't be changed.") : undefined}><input className="input" dir="ltr" type="email" disabled={instructor?.portal === "active"} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
         <Field label={t("Commission type")}>
           <select className="input" value={f.commissionType} onChange={(e) => setF({ ...f, commissionType: e.target.value as Instructor["commissionType"] })}>
@@ -112,7 +112,7 @@ function InstructorDialog({ instructor, onClose }: { instructor?: Instructor; on
           </select>
         </Field>
         <Field label={f.commissionType === "percent" ? t("Percentage (%)") : t("Amount per student (EGP)")}>
-          <input className="input" type="number" min="0" value={f.commissionValue} onChange={(e) => setF({ ...f, commissionValue: e.target.value })} />
+          <input className="input" type="number" inputMode="decimal" min="0" value={f.commissionValue} onChange={(e) => setF({ ...f, commissionValue: e.target.value })} />
         </Field>
       </div>
       {err && <p className="mt-4 text-sm text-red-600">{err}</p>}
@@ -135,7 +135,7 @@ function PayoutDialog({ instructor, onClose }: { instructor: Instructor; onClose
   return (
     <Modal open onClose={onClose} title={t("Record payout to {name}", { name: instructor.name })}
       footer={<><button className="btn-secondary" onClick={onClose}>{t("Cancel")}</button><button className="btn-primary" onClick={save}>{t("Save")}</button></>}>
-      <Field label={t("Amount")} hint={t("Still owed: {b}", { b: money(owed) })}><input className="input" type="number" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+      <Field label={t("Amount")} hint={t("Still owed: {b}", { b: money(owed) })}><input className="input" type="number" inputMode="decimal" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
       {err && <p className="mt-3 text-sm text-red-600">{err}</p>}
     </Modal>
   );

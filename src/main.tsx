@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import { I18nProvider } from "./lib/i18n";
 import { initAnalytics } from "./lib/analytics";
+import { startTableCards } from "./lib/tableCards";
 import "./index.css";
 
 // No zooming inside the app. iPhones ignore the viewport setting in
@@ -21,6 +22,7 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
 }
 
 initAnalytics();
+startTableCards();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

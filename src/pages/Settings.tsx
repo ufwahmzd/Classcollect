@@ -76,7 +76,7 @@ function CenterSettings() {
       <Field label={t("Center name")} required><input className="input" dir="auto" maxLength={200} value={f.name} onChange={(e) => { setF({ ...f, name: e.target.value }); setSaved(false); }} /></Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("Address")}><input className="input" value={f.address} onChange={(e) => { setF({ ...f, address: e.target.value }); setSaved(false); }} /></Field>
-        <Field label={t("Phone")}><input className="input" dir="ltr" value={f.phone} onChange={(e) => { setF({ ...f, phone: e.target.value }); setSaved(false); }} /></Field>
+        <Field label={t("Phone")}><input className="input" dir="ltr" type="tel" value={f.phone} onChange={(e) => { setF({ ...f, phone: e.target.value }); setSaved(false); }} /></Field>
       </div>
       <Field label={t("Default language for the student portal")}>
         <select className="input" value={f.defaultLang} onChange={(e) => { setF({ ...f, defaultLang: e.target.value as Lang }); setSaved(false); }}>
@@ -132,7 +132,7 @@ function InstaPaySettingsForm() {
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <Field label={t("InstaPay address")} required hint={t("For example yourcenter@instapay")}><input className="input" dir="ltr" maxLength={100} value={f.address} onChange={(e) => set({ address: e.target.value })} /></Field>
           <Field label={t("Account holder name")} hint={t("Students check this name before sending.")}><input className="input" dir="auto" maxLength={100} value={f.accountName} onChange={(e) => set({ accountName: e.target.value })} /></Field>
-          <Field label={t("Mobile number (optional)")}><input className="input" dir="ltr" maxLength={20} value={f.phone} onChange={(e) => set({ phone: e.target.value })} /></Field>
+          <Field label={t("Mobile number (optional)")}><input className="input" dir="ltr" type="tel" maxLength={20} value={f.phone} onChange={(e) => set({ phone: e.target.value })} /></Field>
           <Field label={t("InstaPay payment link (optional)")} hint={t("From the InstaPay app: your profile, then Share payment link.")}><input className="input" dir="ltr" maxLength={300} placeholder="https://ipn.eg/S/…" value={f.link} onChange={(e) => set({ link: e.target.value })} /></Field>
         </div>
       )}

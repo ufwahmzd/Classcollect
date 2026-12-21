@@ -67,7 +67,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         setLangState(l);
       },
       t: (s, vars) => fill(lang === "ar" ? AR[s] ?? s : s, vars),
-      money: (n) => (lang === "ar" ? `${nf0.format(n)} ج.م` : `EGP ${nf0.format(n)}`),
+      // A non-breaking space keeps "EGP" and the amount on one line on narrow screens.
+      money: (n) => (lang === "ar" ? `${nf0.format(n)}\u00a0ج.م` : `EGP\u00a0${nf0.format(n)}`),
       num: (n, digits = 0) => new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(n),
       date: (iso, opts) =>
         iso ? new Intl.DateTimeFormat(locale, opts ?? { day: "numeric", month: "short", year: "numeric" }).format(fromISO(iso)) : "—",

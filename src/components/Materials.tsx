@@ -181,7 +181,7 @@ export function PostDialog({ post, courseId, kind, onClose }: { post?: Material;
         {k !== "material" && (
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t(k === "test" ? "Test date" : "Due date")}><input className="input" type="date" value={f.dueDate} onChange={(e) => setF({ ...f, dueDate: e.target.value })} /></Field>
-            <Field label={t("Maximum score")}><input className="input" type="number" min="1" max="1000" step="1" value={f.maxScore} onChange={(e) => setF({ ...f, maxScore: e.target.value })} /></Field>
+            <Field label={t("Maximum score")}><input className="input" type="number" inputMode="numeric" min="1" max="1000" step="1" value={f.maxScore} onChange={(e) => setF({ ...f, maxScore: e.target.value })} /></Field>
           </div>
         )}
         <Field label={t("Link (optional)")} hint={t("A video, slides or a page on the web.")}>
@@ -264,7 +264,7 @@ export function ScoresPanel({ m }: { m: Material }) {
         {rows.map(({ e, s }) => (
           <li key={e.id} className="flex items-center gap-3 px-3 py-2 text-sm">
             <span className="min-w-0 flex-1 truncate font-medium" dir="auto">{s?.name ?? "—"}</span>
-            <input className="input w-24 py-1.5" type="number" min="0" max={max} step="0.5" aria-label={t("Score for {name}", { name: s?.name ?? "" })}
+            <input className="input w-24 py-1.5" type="number" inputMode="decimal" min="0" max={max} step="0.5" aria-label={t("Score for {name}", { name: s?.name ?? "" })}
               value={vals[e.studentId] ?? ""} onChange={(x) => { setVals({ ...vals, [e.studentId]: x.target.value }); setMsg(null); }} />
             <span className="w-12 text-slate-500">/ {max}</span>
           </li>
@@ -295,7 +295,7 @@ function GradeForm({ a, max }: { a: Submission; max: number }) {
     <div className="flex flex-wrap items-end gap-2">
       <label className="w-28">
         <span className="label">{t("Score (out of {n})", { n: max })}</span>
-        <input className="input" type="number" min="0" max={max} step="0.5" value={score} onChange={(e) => { setScore(e.target.value); setMsg(null); }} />
+        <input className="input" type="number" inputMode="decimal" min="0" max={max} step="0.5" value={score} onChange={(e) => { setScore(e.target.value); setMsg(null); }} />
       </label>
       <label className="min-w-48 flex-1">
         <span className="label">{t("Feedback")}</span>

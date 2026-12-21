@@ -267,7 +267,7 @@ export function EnrollDialog({ open, onClose, studentId }: { open: boolean; onCl
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t("Agreed price")} required hint={sel ? t("Course price: {p}", { p: money(sel.c.price) }) : undefined}>
-            <input className="input" type="number" min="0" value={price} onChange={(e) => setPrice(e.target.value)} />
+            <input className="input" type="number" inputMode="numeric" min="0" value={price} onChange={(e) => setPrice(e.target.value)} />
           </Field>
           <Field label={t("Installments")} hint={t("Split into monthly installments, starting today.")}>
             <select className="input" value={parts} onChange={(e) => setParts(e.target.value)}>
@@ -348,7 +348,7 @@ export function InstallmentPlanDialog({ open, onClose, enrollmentId }: { open: b
             <div key={i} className="flex items-center gap-2">
               <span className="w-6 text-sm text-slate-500">{i + 1}.</span>
               <input className="input" type="date" value={r.dueDate} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, dueDate: e.target.value } : x)))} />
-              <input className="input" type="number" min="0" step="0.01" value={r.amount} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
+              <input className="input" type="number" inputMode="decimal" min="0" step="0.01" value={r.amount} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
               <button className="icon-btn" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label={t("Delete")}><Trash2 size={16} /></button>
             </div>
           ))}
@@ -393,8 +393,8 @@ export function CourseDialog({ open, onClose, course }: { open: boolean; onClose
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("Course name")} required className="sm:col-span-2"><input className="input" dir="auto" maxLength={200} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <Field label={t("Description")} className="sm:col-span-2"><textarea className="input" rows={2} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
-        <Field label={t("Price (EGP)")} required><input className="input" type="number" min="0" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
-        <Field label={t("Duration (weeks)")}><input className="input" type="number" min="1" value={f.durationWeeks} onChange={(e) => setF({ ...f, durationWeeks: e.target.value })} /></Field>
+        <Field label={t("Price (EGP)")} required><input className="input" type="number" inputMode="numeric" min="0" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
+        <Field label={t("Duration (weeks)")}><input className="input" type="number" inputMode="numeric" min="1" value={f.durationWeeks} onChange={(e) => setF({ ...f, durationWeeks: e.target.value })} /></Field>
         <Field label={t("Instructor")} className="sm:col-span-2">
           <select className="input" value={f.instructorId} onChange={(e) => setF({ ...f, instructorId: e.target.value })}>
             <option value="">{t("None")}</option>
@@ -447,7 +447,7 @@ export function GroupDialog({ open, onClose, courseId, group }: { open: boolean;
           </select>
         </Field>
         <Field label={t("Room")}><input className="input" value={f.room} onChange={(e) => setF({ ...f, room: e.target.value })} /></Field>
-        <Field label={t("Capacity")}><input className="input" type="number" min="1" value={f.capacity} onChange={(e) => setF({ ...f, capacity: e.target.value })} /></Field>
+        <Field label={t("Capacity")}><input className="input" type="number" inputMode="numeric" min="1" value={f.capacity} onChange={(e) => setF({ ...f, capacity: e.target.value })} /></Field>
         <Field label={t("Start date")}><input className="input" type="date" value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value })} /></Field>
         <Field label={t("End date")}><input className="input" type="date" value={f.endDate} onChange={(e) => setF({ ...f, endDate: e.target.value })} /></Field>
         <div className="sm:col-span-2">

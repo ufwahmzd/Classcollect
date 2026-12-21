@@ -314,7 +314,7 @@ function PaymentSettings({ initial }: { initial: InstaPaySettings }) {
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <Field label={t("InstaPay address")} required hint={t("For example classcollect@instapay")}><input className="input" dir="ltr" maxLength={100} value={f.address} onChange={(e) => set({ address: e.target.value })} /></Field>
           <Field label={t("Account holder name")} hint={t("Owners check this name before sending.")}><input className="input" dir="auto" maxLength={100} value={f.accountName} onChange={(e) => set({ accountName: e.target.value })} /></Field>
-          <Field label={t("Mobile number (optional)")}><input className="input" dir="ltr" maxLength={20} value={f.phone} onChange={(e) => set({ phone: e.target.value })} /></Field>
+          <Field label={t("Mobile number (optional)")}><input className="input" dir="ltr" type="tel" maxLength={20} value={f.phone} onChange={(e) => set({ phone: e.target.value })} /></Field>
           <Field label={t("InstaPay payment link (optional)")} hint={t("From the InstaPay app: your profile, then Share payment link.")}><input className="input" dir="ltr" maxLength={300} placeholder="https://ipn.eg/S/…" value={f.link} onChange={(e) => set({ link: e.target.value })} /></Field>
         </div>
       )}
