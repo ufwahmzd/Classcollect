@@ -14,7 +14,7 @@ import { addDays, addMonths, today } from "./dates";
 import { hashPassword } from "./hash";
 import * as cloud from "./cloud";
 import { canWrite, roleOf } from "./roles";
-import { activeStudents, materialAccess, cleanReference, instructorGroups, newId, paidForEnrollment, pendingInstaPay, PLANS, round2, studentLimit, subscriptionPeriod } from "./logic";
+import { activeStudents, materialAccess, cleanReference, instructorGroups, isCents, newId, paidForEnrollment, pendingInstaPay, PLANS, round2, studentLimit, subscriptionPeriod } from "./logic";
 import { byId } from "./lookup";
 
 // Screens never edit the store's data in place; skip the cost of freezing it.
@@ -344,6 +344,11 @@ function queueSave(changes: cloud.Changes) {
   void flush();
 }
 
+/** Take a finished save off the list, unless signing out already emptied it. */
+function done(job: cloud.Changes) {
+  if (pending[0] === job) pending.shift();
+}
+
 /**
  * Send waiting changes in order. On a bad connection they stay queued and are
  * retried (every 10 seconds and when the device comes back online), so nothing
@@ -356,9 +361,10 @@ async function flush() {
   window.clearTimeout(retry);
   try {
     while (pending.length) {
+      const job = pending[0];
       try {
-        await cloud.save(pending[0]);
-        pending.shift();
+        await cloud.save(job);
+        done(job);
         set({ saving: pending.length, offline: false });
       } catch (e) {
         if (isNetworkError(e)) {
@@ -366,7 +372,7 @@ async function flush() {
           retry = window.setTimeout(() => void flush(), 10_000);
           return;
         }
-        pending.shift();
+        done(job);
         set({ saving: pending.length, offline: false, syncError: cloud.describeError(e) });
         // The screen showed a change that didn't reach the server: load the truth.
         await reload(false, true).catch(() => undefined);
@@ -423,9 +429,24 @@ async function reload(background = false, full = false): Promise<boolean> {
   return true;
 }
 
+/**
+ * After a change the server has already accepted: show the new state. If only
+ * this download fails, the change is still saved, so it isn't an error (the
+ * screen catches up on the next refresh).
+ */
+async function refreshAfterSave() {
+  await reload().catch(() => undefined);
+}
+
 async function endCloudSession(message: string | null) {
-  syncMark = null;
   await cloud.signOut().catch(() => undefined);
+  clearCloudSession(message);
+}
+
+/** Forget everything about the signed-in person, so nothing carries over to whoever signs in next. */
+function clearCloudSession(message: string | null) {
+  syncMark = null;
+  window.clearTimeout(retry);
   pending.length = 0;
   set({ mode: null, db: emptyDb(), user: null, saving: 0, offline: false, syncError: message, billing: null, platform: null });
 }
@@ -450,7 +471,9 @@ async function startCloud() {
   try {
     const { session, recovery, notice, fromLink } = await cloud.init(() => {
       // Signed out in another tab, or the session expired.
-      if (state.mode === "cloud") set({ mode: null, db: emptyDb(), user: null });
+      if (state.mode === "cloud") {
+        clearCloudSession(pending.length ? "You were signed out before your last changes were saved. Sign in and check them." : null);
+      }
     });
     set({ notice });
     // An email link always wins over a demo left open in this browser.
@@ -718,7 +741,7 @@ export async function savePlatformInstaPay(ip: InstaPaySettings): Promise<string
 export async function submitInstaPay(r: { enrollmentId: string; amount: number; reference: string; senderName: string; paidAt: string }): Promise<string | null> {
   const ref = cleanReference(r.reference);
   if (!/^[A-Z0-9-]{4,40}$/.test(ref)) return "Enter the transaction reference from your InstaPay receipt (letters and numbers only).";
-  if (!(r.amount > 0) || Math.round(r.amount * 100) !== r.amount * 100) return "Enter a valid amount.";
+  if (!(r.amount > 0) || !isCents(r.amount)) return "Enter a valid amount.";
   const u = state.user;
   if (u?.kind !== "student") return "Something went wrong. Please try again.";
   if (state.mode === "cloud") {
@@ -814,7 +837,7 @@ export async function saveMaterialPost(m: Material, add: File[]): Promise<string
     if (state.mode === "cloud") {
       await cloud.saveMaterial(post);
       await dropFiles(removed);
-      await reload();
+      await refreshAfterSave();
     } else {
       mutate((d) => {
         const i = d.materials.findIndex((x) => x.id === m.id);
@@ -824,7 +847,8 @@ export async function saveMaterialPost(m: Material, add: File[]): Promise<string
     }
     return null;
   } catch (e) {
-    await dropFiles(added.map((r) => r.path));
+    // No answer from the server: the post may have been saved, so keep its files.
+    if (!isNetworkError(e)) await dropFiles(added.map((r) => r.path));
     return state.mode === "cloud" ? cloud.describeError(e) : OOPS;
   }
 }
@@ -841,7 +865,7 @@ export async function deleteMaterialPost(id: string): Promise<string | null> {
       await cloud.removeFiles(paths);
       if (state.user?.kind === "instructor") {
         await cloud.deleteMaterial(id);
-        await reload();
+        await refreshAfterSave();
         return null;
       }
     } else {
@@ -867,7 +891,7 @@ export async function gradeAnswer(id: string, score: number | null, feedback: st
   try {
     if (state.mode === "cloud") {
       await cloud.gradeSubmission(id, score, feedback.trim());
-      await reload();
+      await refreshAfterSave();
     } else {
       mutate((d) => {
         const x = byId(d.submissions, id)!;
@@ -901,7 +925,7 @@ export async function handInAnswer(materialId: string, keep: FileRef[], add: Fil
     if (state.mode === "cloud") {
       await cloud.submitAssignment(materialId, files, note.trim());
       await dropFiles(removed);
-      await reload();
+      await refreshAfterSave();
     } else {
       const answer: Submission = { id: before?.id ?? newId("sub"), materialId, studentId: u.studentId, files, note: note.trim().slice(0, 2000), submittedAt: new Date().toISOString() };
       mutate((d) => {
@@ -912,7 +936,8 @@ export async function handInAnswer(materialId: string, keep: FileRef[], add: Fil
     }
     return null;
   } catch (e) {
-    await dropFiles(added.map((r) => r.path));
+    // No answer from the server: the post may have been saved, so keep its files.
+    if (!isNetworkError(e)) await dropFiles(added.map((r) => r.path));
     return state.mode === "cloud" ? cloud.describeError(e) : OOPS;
   }
 }
@@ -926,7 +951,7 @@ export async function clock(pIn: boolean): Promise<string | null> {
   try {
     if (state.mode === "cloud") {
       await cloud.clock(pIn);
-      await reload();
+      await refreshAfterSave();
       return null;
     }
     const now = new Date();
@@ -955,13 +980,13 @@ export async function saveTestScores(materialId: string, scores: Record<string, 
   const mat = state.db.materials.find((m) => m.id === materialId && m.kind === "test");
   if (!mat) return OOPS;
   for (const v of Object.values(scores)) {
-    if (v !== null && (!(v >= 0) || v > (mat.maxScore ?? 0) || Math.round(v * 100) !== v * 100)) return "Enter a score between 0 and the maximum.";
+    if (v !== null && (!(v >= 0) || v > (mat.maxScore ?? 0) || !isCents(v))) return "Enter a score between 0 and the maximum.";
   }
   if (!Object.keys(scores).length) return null;
   try {
     if (state.mode === "cloud") {
       await cloud.saveScores(materialId, scores);
-      await reload();
+      await refreshAfterSave();
       return null;
     }
     const now = new Date().toISOString();
@@ -989,7 +1014,7 @@ export async function saveStudentReport(p: { studentId: string; month: string; c
   try {
     if (state.mode === "cloud") {
       await cloud.saveReport({ ...p, comment });
-      await reload();
+      await refreshAfterSave();
       return null;
     }
     const id = `rep_${u.instructorId}_${p.studentId}_${p.month}`;
@@ -1146,7 +1171,7 @@ export async function closeQrAttendance(id: string, markAbsent: boolean): Promis
       }
       result = demoQrState(q);
     }
-    if (state.mode === "cloud") await reload();
+    if (state.mode === "cloud") await refreshAfterSave();
     return result;
   } catch (e) {
     return state.mode === "cloud" ? cloud.describeError(e) : OOPS;
@@ -1161,7 +1186,7 @@ export async function checkInWithCode(raw: string, spot?: Spot): Promise<CheckIn
   try {
     if (state.mode === "cloud") {
       const r = await cloud.qrCheckIn(code, spot);
-      if (r.ok) await reload();
+      if (r.ok) await refreshAfterSave();
       return r;
     }
     const t = Date.now();
@@ -1257,7 +1282,7 @@ export async function endLiveClass(id: string): Promise<LiveClass | string> {
   try {
     if (state.mode === "cloud") {
       const r = await cloud.liveEnd(id);
-      await reload();
+      await refreshAfterSave();
       return r;
     }
     const list = demoLives();
@@ -1280,7 +1305,7 @@ export async function setMeetingUrl(groupId: string, raw: string): Promise<strin
   if (!isZoomUrl(url)) return "Paste a Zoom meeting link (it starts with https:// and is on zoom.us).";
   if (state.user?.kind !== "instructor" || !myGroups().includes(groupId)) return "You don't teach this group.";
   try {
-    if (state.mode === "cloud") { await cloud.setMeetingUrl(groupId, url); await reload(); return null; }
+    if (state.mode === "cloud") { await cloud.setMeetingUrl(groupId, url); await refreshAfterSave(); return null; }
     const draft = structuredClone(state.db);
     const g = byId(draft.groups, groupId)!;
     if (url) g.meetingUrl = url; else delete g.meetingUrl;
@@ -1307,7 +1332,7 @@ export async function updateMyDetails(f: { name: string; phone: string }): Promi
   if (u?.kind === "staff" && !name) return "Enter your name.";
   if (u?.kind !== "staff" && !isPhone(phone)) return "Enter a valid phone number.";
   try {
-    if (state.mode === "cloud") { await cloud.updateMe(name, phone); await reload(); return null; }
+    if (state.mode === "cloud") { await cloud.updateMe(name, phone); await refreshAfterSave(); return null; }
     const draft = structuredClone(state.db);
     if (u?.kind === "staff") byId(draft.staff, u.staffId)!.name = name;
     else if (u?.kind === "student") byId(draft.students, u.studentId)!.phone = phone;

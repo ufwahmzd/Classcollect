@@ -36,24 +36,27 @@ export default function Attendance() {
   const existing = db.sessions.find((s) => s.groupId === gid && s.date === day);
   const members = g ? groupEnrollments(db, g.id).filter((e) => e.enrolledAt <= day).map((e) => byId(db.students, e.studentId)!).sort((a, b) => a.name.localeCompare(b.name)) : [];
 
-  const [marks, setMarks] = useState<Record<string, AttendanceMark>>({});
+  // Only what was tapped here; everything else shows what's saved, so QR
+  // check-ins that arrive while this page is open appear and aren't overwritten.
+  const [edits, setEdits] = useState<Record<string, AttendanceMark>>({});
   const [saved, setSaved] = useState(false);
-  // Load the saved marks only when the group or date changes, not after every save.
+  const marks: Record<string, AttendanceMark> = { ...existing?.marks, ...edits };
   useEffect(() => {
-    setMarks(existing ? { ...existing.marks } : {});
+    setEdits({});
     setSaved(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gid, day]);
 
   const isClassDay = g ? g.schedule.some((s) => s.day === fromISO(day).getDay()) : false;
   const complete = members.length > 0 && members.every((m) => marks[m.id]);
 
   const save = () => {
-    mutate((d) => {
+    const ok = mutate((d) => {
       const s = d.sessions.find((x) => x.groupId === gid && x.date === day);
-      if (s) s.marks = marks;
-      else d.sessions.push({ id: newId("ses"), groupId: gid, date: day, marks });
+      if (s) Object.assign(s.marks, edits);
+      else d.sessions.push({ id: newId("ses"), groupId: gid, date: day, marks: edits });
     });
+    if (!ok) return;
+    setEdits({});
     setSaved(true);
   };
 
@@ -96,7 +99,7 @@ export default function Attendance() {
                       <button key={mk.key}
                         className={`min-w-20 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${marks[m.id] === mk.key ? mk.on : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"}`}
                         aria-pressed={marks[m.id] === mk.key}
-                        onClick={() => { setMarks({ ...marks, [m.id]: mk.key }); setSaved(false); }}>
+                        onClick={() => { setEdits({ ...edits, [m.id]: mk.key }); setSaved(false); }}>
                         {t(mk.label)}
                       </button>
                     ))}
@@ -107,7 +110,7 @@ export default function Attendance() {
             {!members.length && <Empty>{t("No students enrolled in this group on this date.")}</Empty>}
             {members.length > 0 && (
               <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 p-4 dark:border-slate-800">
-                <button className="btn-secondary" onClick={() => { setMarks(Object.fromEntries(members.map((m) => [m.id, "present" as const]))); setSaved(false); }}><CheckCheck size={16} />{t("Mark all present")}</button>
+                <button className="btn-secondary" onClick={() => { setEdits(Object.fromEntries(members.map((m) => [m.id, "present" as const]))); setSaved(false); }}><CheckCheck size={16} />{t("Mark all present")}</button>
                 <button className="btn-primary" onClick={save} disabled={!complete} title={complete ? undefined : t("Mark every student first")}>{t("Save attendance")}</button>
               </div>
             )}

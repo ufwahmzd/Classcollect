@@ -6,7 +6,7 @@ import {
   LayoutGrid, Users, BookOpen, CalendarCheck, Wallet, CalendarClock, Receipt, BarChart3,
   GraduationCap, CalendarRange, Settings, LogOut, Menu, X, Languages, Moon, Sun, Loader2, CloudCheck, ShieldCheck, WifiOff, Library, Search, MessageCircle, type LucideIcon,
 } from "lucide-react";
-import { useDb, useUser, signOut, useAppState, dismissSyncError, usePlatform } from "../lib/store";
+import { useDb, useUser, useAppState, dismissSyncError, usePlatform } from "../lib/store";
 import { effectivePlan } from "../lib/logic";
 import { PLAN_NAME } from "./Subscription";
 import { useI18n } from "../lib/i18n";
@@ -16,6 +16,7 @@ import { paymentReminders } from "../lib/reminders";
 import { InstallButton } from "./Install";
 import { CommandMenu, shortcutLabel, useCommandShortcut, type CommandItem } from "./CommandMenu";
 import { byId } from "../lib/lookup";
+import { useSignOut } from "./bits";
 
 // Teaching comes first: the center exists to teach. Money and admin follow.
 const NAV = [
@@ -121,6 +122,7 @@ export function Shell({ title, subtitle, groups, footer, person, tabs, search, s
 }) {
   const { t } = useI18n();
   const user = useUser();
+  const leave = useSignOut();
   const [open, setOpen] = useState(false);
   const [cmd, setCmd] = useState(false);
   const loc = useLocation();
@@ -204,7 +206,7 @@ export function Shell({ title, subtitle, groups, footer, person, tabs, search, s
                 </div>
               </NavLink>
             )}
-            <button className="icon-btn size-9" onClick={signOut} aria-label={t("Sign out")} title={t("Sign out")}><LogOut size={18} /></button>
+            <button className="icon-btn size-9" onClick={leave} aria-label={t("Sign out")} title={t("Sign out")}><LogOut size={18} /></button>
           </div>
         </div>
       </header>

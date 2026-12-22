@@ -10,6 +10,7 @@ import { useClockTime } from "./teacher/Teacher";
 import type { Instructor, Shift } from "../lib/types";
 import { PageHeader, Empty, Modal, Field, Badge, confirmDialog } from "../components/ui";
 import { byId } from "../lib/lookup";
+import { whatsappLink } from "../lib/reminders";
 
 export default function Instructors() {
   const db = useDb();
@@ -159,7 +160,7 @@ function AccountDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const portal = i.portal ?? "none";
   const link = instructorSignupLink(i.email);
   const message = t("Hi {name}, {center} has invited you to ClassCollect to post material and assignments for your courses. Set up your account here: {link}", { name: i.name.split(" ")[0], center: db.center.name, link });
-  const intl = i.phone.replace(/\D/g, "").replace(/^0/, "20");
+  const whatsapp = whatsappLink(i.phone, message);
 
   const invite = () => {
     const e = email.trim().toLowerCase();
@@ -196,7 +197,7 @@ function AccountDialog({ id, onClose }: { id: string; onClose: () => void }) {
             </div>
             <div className="flex flex-wrap gap-2">
               <button className="btn-secondary" onClick={() => { navigator.clipboard?.writeText(message); setCopied(true); }}><Copy size={16} />{t(copied ? "Copied" : "Copy invite message")}</button>
-              {intl && <a className="btn bg-emerald-600 text-white hover:bg-emerald-700" href={`https://wa.me/${intl}?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener"><Send size={16} />{t("Send on WhatsApp")}</a>}
+              {whatsapp && <a className="btn bg-emerald-600 text-white hover:bg-emerald-700" href={whatsapp} target="_blank" rel="noopener"><Send size={16} />{t("Send on WhatsApp")}</a>}
               <button className="btn-ghost hover:text-red-600" onClick={revoke}><UserX size={16} />{t("Cancel invitation")}</button>
             </div>
             {mode === "demo" && <p className="text-xs text-slate-500">{t("Demo: the link works in this browser only, because demo data isn't shared between devices.")}</p>}

@@ -27,10 +27,12 @@ export default function CourseDetail() {
   const ins = byId(db.instructors, c.instructorId);
 
   const removeCourse = () => {
-    if (groups.some((g) => groupEnrollments(db, g.id).length)) return alert(t("This course has enrolled students, so it can't be deleted."));
+    if (db.enrollments.some((e) => groups.some((g) => g.id === e.groupId))) return alert(t("This course has enrolled students, so it can't be deleted."));
     if (db.materials.some((m) => m.courseId === c.id)) return alert(t("This course has posted material. Delete the posts first."));
     if (!confirmDialog(t("Delete {name}?", { name: c.name }))) return;
     mutate((d) => {
+      const gone = new Set(groups.map((g) => g.id));
+      d.sessions = d.sessions.filter((s) => !gone.has(s.groupId));
       d.groups = d.groups.filter((g) => g.courseId !== c.id);
       d.courses = d.courses.filter((x) => x.id !== c.id);
     });

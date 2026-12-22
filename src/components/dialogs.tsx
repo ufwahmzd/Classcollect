@@ -148,13 +148,15 @@ export function PaymentDialog({ open, onClose, studentId, enrollmentId }: { open
     if (!current) return setErr(t("Choose a student and course."));
     if (!(amt > 0)) return setErr(t("Enter an amount greater than zero."));
     if (round2(amt) > current.balance) return setErr(t("Amount is more than the remaining balance ({b}).", { b: money(current.balance) }));
+    if (!date) return setErr(t("Choose a date."));
     const id = newId("pay");
     let receiptNo = 0;
-    mutate((d) => {
+    const ok = mutate((d) => {
       receiptNo = d.center.nextReceiptNo++;
       d.payments.push({ id, receiptNo, enrollmentId: current.enrollment.id, amount: round2(amt), date, method, notes: notes.trim() });
     });
-    setSaved({ id, receiptNo });
+    if (ok) setSaved({ id, receiptNo });
+    else onClose(); // the top bar says why
   };
 
   if (saved) {
@@ -239,15 +241,16 @@ export function EnrollDialog({ open, onClose, studentId }: { open: boolean; onCl
     if (byId(db.students, studentId)?.status !== "active" && activeStudents(db) >= studentLimit(db)) {
       return setErr(t("Enrolling makes this student active, but your plan allows {max} active students and you've reached that. Upgrade in Settings → Subscription.", { max: studentLimit(db) }));
     }
-    const p = Number(price);
-    if (!(p >= 0)) return setErr(t("Enter a valid price."));
+    const p = round2(Number(price));
+    if (price.trim() === "" || !(p >= 0)) return setErr(t("Enter a valid price."));
     const n = Math.max(1, Math.min(12, Number(parts) || 1));
     const id = newId("enr");
     const start = today();
     mutate((d) => {
       d.enrollments.push({ id, studentId, groupId: sel.g.id, agreedPrice: p, enrolledAt: start, status: "active" });
       const each = round2(p / n);
-      for (let k = 0; k < n; k++) {
+      // A free place has nothing to pay, so no installments (the database refuses ones of 0).
+      for (let k = 0; k < n && p > 0; k++) {
         d.installments.push({ id: newId("ins"), enrollmentId: id, dueDate: addMonths(start, k), amount: k === n - 1 ? round2(p - each * (n - 1)) : each });
       }
       const s = byId(d.students, studentId);
@@ -301,7 +304,7 @@ export function InstallmentPlanDialog({ open, onClose, enrollmentId }: { open: b
   const save = () => {
     if (!sel) return;
     if (rows.some((r) => !r.dueDate || !(Number(r.amount) > 0))) return setErr(t("Every installment needs a date and an amount."));
-    if (total !== sel.e.agreedPrice) return setErr(t("Installments add up to {a}, but the agreed price is {b}.", { a: money(total), b: money(sel.e.agreedPrice) }));
+    if (total !== round2(sel.e.agreedPrice)) return setErr(t("Installments add up to {a}, but the agreed price is {b}.", { a: money(total), b: money(sel.e.agreedPrice) }));
     mutate((d) => {
       d.installments = d.installments.filter((i) => i.enrollmentId !== sel.e.id);
       rows.forEach((r) => d.installments.push({ id: newId("ins"), enrollmentId: sel.e.id, dueDate: r.dueDate, amount: round2(Number(r.amount)) }));
@@ -426,8 +429,9 @@ export function GroupDialog({ open, onClose, courseId, group }: { open: boolean;
   const [err, setErr] = useState("");
   const save = () => {
     if (!f.name.trim()) return setErr(t("Name is required."));
+    if (!f.startDate || !f.endDate) return setErr(t("Choose a date."));
     if (f.endDate < f.startDate) return setErr(t("End date must be after the start date."));
-    if (slots.some((s) => s.end <= s.start)) return setErr(t("Each class must end after it starts."));
+    if (slots.some((s) => !s.start || s.end <= s.start)) return setErr(t("Each class must end after it starts."));
     const meetingUrl = f.meetingUrl.trim();
     if (!isZoomUrl(meetingUrl)) return setErr(t("Paste a Zoom meeting link (it starts with https:// and is on zoom.us)."));
     const data = { name: f.name.trim(), instructorId: f.instructorId || null, room: f.room.trim(), capacity: Number(f.capacity) || 1, startDate: f.startDate, endDate: f.endDate, schedule: slots, meetingUrl: meetingUrl || undefined };

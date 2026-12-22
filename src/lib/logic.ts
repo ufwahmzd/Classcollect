@@ -7,6 +7,9 @@ import { byId, derived, where } from "./lookup";
 
 export const round2 = (n: number) => Math.round(n * 100) / 100;
 
+/** At most two decimals. (n * 100 isn't exact for amounts like 1.1 or 19.99, so never compare that.) */
+export const isCents = (n: number) => Math.abs(round2(n) - n) < 1e-6;
+
 export function paidForEnrollment(db: Db, enrollmentId: string): number {
   const paid = derived(db.payments, "paid", () => {
     const m = new Map<string, number>();

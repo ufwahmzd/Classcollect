@@ -48,6 +48,7 @@ export default function Students() {
       }
       return;
     }
+    if (db.paymentRequests.some((r) => r.studentId === s.id && r.status === "pending")) return alert(t("There's an InstaPay payment waiting to be checked. Approve or reject it on the Payments page first."));
     if (!confirmDialog(t("Delete {name}? This can't be undone.", { name: s.name }))) return;
     mutate((d) => {
       const ids = d.enrollments.filter((e) => e.studentId === s.id).map((e) => e.id);

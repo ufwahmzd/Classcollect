@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useI18n } from "../lib/i18n";
 import type { ClassSlot } from "../lib/types";
 import type { InstallmentStatus } from "../lib/logic";
-import { Badge, type BadgeTone } from "./ui";
+import { signOut, useAppState } from "../lib/store";
+import { Badge, confirmDialog, type BadgeTone } from "./ui";
 
 export function ScheduleChips({ schedule }: { schedule: ClassSlot[] }) {
   const { weekday, time } = useI18n();
@@ -89,4 +90,14 @@ function niceStep(raw: number) {
   const p = Math.pow(10, Math.floor(Math.log10(raw)));
   const n = raw / p;
   return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+}
+
+/** Sign out, asking first when changes are still waiting to be saved (they'd be lost). */
+export function useSignOut() {
+  const { t } = useI18n();
+  const { saving } = useAppState();
+  return () => {
+    if (saving > 0 && !confirmDialog(t("Some changes haven't been saved yet. If you sign out now, they're lost. Sign out anyway?"))) return;
+    signOut();
+  };
 }

@@ -10,6 +10,7 @@ import { ReportList } from "../components/Reports";
 import { canWrite, roleOf } from "../lib/roles";
 import { EnrollDialog, InstallmentPlanDialog, PaymentDialog, StudentDialog, METHOD_LABEL } from "../components/dialogs";
 import { byId } from "../lib/lookup";
+import { whatsappLink } from "../lib/reminders";
 
 type Tab = "enrollments" | "payments" | "installments" | "attendance" | "reports";
 
@@ -52,6 +53,7 @@ export default function StudentProfile() {
       }
       return;
     }
+    if (db.paymentRequests.some((r) => r.enrollmentId === eid && r.status === "pending")) return alert(t("There's an InstaPay payment waiting to be checked. Approve or reject it on the Payments page first."));
     if (!confirmDialog(t("Remove this enrollment?"))) return;
     mutate((d) => {
       d.enrollments = d.enrollments.filter((e) => e.id !== eid);
@@ -221,7 +223,7 @@ function PortalCard({ studentId, onInvite }: { studentId: string; onInvite: () =
   const [copied, setCopied] = useState(false);
   const link = signupLink(s.email);
   const message = t("Hi {name}, {center} has invited you to the ClassCollect student portal to see your courses, payments and attendance. Set up your account here: {link}", { name: s.name.split(" ")[0], center: db.center.name, link });
-  const intl = s.phone.replace(/\D/g, "").replace(/^0/, "20");
+  const whatsapp = whatsappLink(s.phone, message);
 
   const revoke = () => {
     if (!confirmDialog(t("Revoke portal access for {name}? They will be signed out right away.", { name: s.name }))) return;
@@ -257,7 +259,7 @@ function PortalCard({ studentId, onInvite }: { studentId: string; onInvite: () =
           </div>
           <div className="flex flex-wrap gap-2">
             <button className="btn-secondary" onClick={() => { navigator.clipboard?.writeText(message); setCopied(true); }}><Copy size={16} />{t(copied ? "Copied" : "Copy invite message")}</button>
-            <a className="btn bg-emerald-600 text-white hover:bg-emerald-700" href={`https://wa.me/${intl}?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener"><Send size={16} />{t("Send on WhatsApp")}</a>
+            {whatsapp && <a className="btn bg-emerald-600 text-white hover:bg-emerald-700" href={whatsapp} target="_blank" rel="noopener"><Send size={16} />{t("Send on WhatsApp")}</a>}
           </div>
           {mode === "demo" && <p className="text-xs text-slate-500">{t("Demo: the link works in this browser only, because demo data isn't shared between devices.")}</p>}
         </div>

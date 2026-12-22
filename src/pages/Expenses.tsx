@@ -68,6 +68,7 @@ function ExpenseDialog({ expense, onClose }: { expense?: Expense; onClose: () =>
   const [err, setErr] = useState("");
   const save = () => {
     if (!(Number(f.amount) > 0)) return setErr(t("Enter an amount greater than zero."));
+    if (!f.date) return setErr(t("Choose a date."));
     const data = { date: f.date, category: f.category as Expense["category"], amount: round2(Number(f.amount)), description: f.description.trim() };
     if (expense) mutate((d) => Object.assign(byId(d.expenses, expense.id)!, data));
     else mutate((d) => d.expenses.push({ id: newId("exp"), ...data }));

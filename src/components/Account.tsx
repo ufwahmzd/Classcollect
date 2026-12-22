@@ -3,12 +3,13 @@
 // change matches cc_update_me in supabase/schema.sql.
 import { useState, type ReactNode } from "react";
 import { Check, KeyRound, LogOut, SlidersHorizontal, UserRound } from "lucide-react";
-import { changeMyPassword, signOut, updateMyDetails, useAppState, useDb, useUser } from "../lib/store";
+import { changeMyPassword, updateMyDetails, useAppState, useDb, useUser } from "../lib/store";
 import { useI18n } from "../lib/i18n";
 import { byId } from "../lib/lookup";
 import { OPERATOR } from "../lib/legal";
 import type { Lang } from "../lib/types";
 import { Field } from "./ui";
+import { useSignOut } from "./bits";
 import { FormError } from "./AuthShell";
 
 /** Who is signed in, as the account tab shows it. */
@@ -34,6 +35,7 @@ export function MyAccount() {
   const me = useAccount();
   const db = useDb();
   const { t } = useI18n();
+  const leave = useSignOut();
   if (!me) return null;
   return (
     <div className="max-w-2xl space-y-6" data-testid="my-account">
@@ -47,7 +49,7 @@ export function MyAccount() {
       <Details me={me} />
       <Password />
       <Preferences />
-      <button className="btn-secondary" onClick={signOut}><LogOut size={16} />{t("Sign out")}</button>
+      <button className="btn-secondary" onClick={leave}><LogOut size={16} />{t("Sign out")}</button>
     </div>
   );
 }

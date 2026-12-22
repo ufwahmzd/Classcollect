@@ -60,3 +60,10 @@ Read this first in every session. Keep it up to date when something here changes
   instructors their phone, through `cc_update_me` (live). Email and student or
   instructor names stay with the center. Password change uses Supabase
   `updateUser`; not yet tried with a real account.
+- **Bug sweep (22 Dec 2026):** things to keep in mind when changing this code:
+  check cents with `isCents()`, never `n * 100`; after a server call that already
+  saved, use `refreshAfterSave()` in `store.ts` (a failed refresh isn't a failed
+  save); sign out through `useSignOut()` so unsaved changes are warned about;
+  a dialog must check `mutate()`'s result before saying "saved". Open question for
+  the owner: a group with no instructor of its own earns the course's lead
+  instructor nothing in `instructorEarnings()`, though they do teach it.

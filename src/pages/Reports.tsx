@@ -49,9 +49,14 @@ export default function Reports() {
       const es = gs.flatMap((g) => groupEnrollments(db, g.id));
       const expected = round2(es.reduce((s, e) => s + e.agreedPrice, 0));
       const collected = round2(es.reduce((s, e) => s + enrollmentInfo(db, e).paid, 0));
-      const ins = byId(db.instructors, c.instructorId);
-      let cost = 0;
-      if (ins) cost = ins.commissionType === "fixed" ? es.length * ins.commissionValue : (collected * ins.commissionValue) / 100;
+      // Each group's own instructor earns from it, as in instructorEarnings(), so the two reports agree.
+      const cost = gs.reduce((sum, g) => {
+        const ins = byId(db.instructors, g.instructorId);
+        if (!ins) return sum;
+        const ge = groupEnrollments(db, g.id);
+        return sum + (ins.commissionType === "fixed" ? ge.length * ins.commissionValue
+          : (ge.reduce((s, e) => s + enrollmentInfo(db, e).paid, 0) * ins.commissionValue) / 100);
+      }, 0);
       return { c, groups: gs.length, students: es.length, expected, collected, cost: round2(cost), profit: round2(collected - cost) };
     });
     const instructors = db.instructors.map((i) => ({ i, ...instructorEarnings(db, i.id) }));
