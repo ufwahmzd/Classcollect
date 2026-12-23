@@ -202,6 +202,17 @@ portal):
   join**. Students never see the link at other times.
 - Screen sharing, chat and recording are done in Zoom itself.
 
+**WhatsApp assistant** (for centers ClassCollect connects):
+
+- Answers students on the center's own WhatsApp number from the courses, prices
+  and times the center writes, in Egyptian Arabic or English.
+- Notes provisional bookings and passes complaints, payments and anything it
+  doesn't know to the team, with a WhatsApp notice to reception.
+- The team reads and answers every chat in ClassCollect, and can take one over
+  or hand it back. Owners and admins edit what it says and switch it off.
+- The setup guide is in [docs/whatsapp.md](docs/whatsapp.md). The demo shows
+  made-up chats and sends nothing.
+
 **Everywhere:** full Arabic right-to-left layout, dark mode, and a layout
 that works on phones.
 
@@ -321,11 +332,14 @@ src/
 │   ├── seed.ts       fictional demo data
 │   ├── store.ts      data store and sign-in (demo or Supabase)
 │   ├── cloud.ts      Supabase: accounts, loading and saving
+│   ├── whatsapp.ts   WhatsApp assistant: chats, bookings and demo chats
 │   ├── i18n.tsx      language, number, date and money formatting
 │   └── ar.ts         Arabic translations
 ├── components/       layout, shared UI and forms
 └── pages/            one file per screen; pages/portal/ is the student portal
 supabase/schema.sql   database tables, access rules and account linking
+supabase/functions/whatsapp/   the WhatsApp assistant (Meta webhook and Claude)
+docs/whatsapp.md      how to set the WhatsApp assistant up
 ```
 
 ## Built with

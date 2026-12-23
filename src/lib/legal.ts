@@ -1,7 +1,8 @@
 // ClassCollect's legal pages: privacy, terms, refunds and cookies, in English
 // and Arabic. Written for how the app actually works today (Supabase for data
-// and sign-in, Brevo for email, GitHub Pages for the site, Zoom and WhatsApp
-// only when a person opens them, PostHog for product analytics; no ads).
+// and sign-in, Brevo for email, GitHub Pages for the site, Zoom only when a
+// person opens it, WhatsApp and Claude for centers with the WhatsApp
+// assistant, PostHog for product analytics; no ads).
 //
 // These are a starting point, not legal advice: have them checked by a lawyer
 // in Egypt before relying on them, and fill in the business details below.
@@ -13,7 +14,7 @@ export const OPERATOR = {
   country: { en: "Arab Republic of Egypt", ar: "جمهورية مصر العربية" },
   address: "",
   registration: "", // e.g. commercial register or tax card number
-  updated: "2026-12-18",
+  updated: "2026-12-23",
 };
 
 export type LegalPage = "privacy" | "terms" | "refunds" | "cookies";
@@ -38,22 +39,27 @@ const en: Record<LegalPage, Doc> = {
         "InstaPay payments reported in the app: the amount, the transaction reference and the sender's name.",
         "QR attendance with the location check turned on: the instructor's location when the QR is opened is kept with that attendance session. A student's location is only compared with it to check they're in the room; it is never stored.",
         "Zoom meeting links that a center or instructor adds to a group.",
+        "At centers that use the WhatsApp assistant: the messages people exchange with the center's number, their WhatsApp name and number, and the bookings and requests made there. Photos, voice notes and files stay with WhatsApp; we fetch one only when the center's team opens it, and don't store it.",
       ] },
       { h: "Why we use it", list: [
         "To provide the service the center signed up for (our agreement with the center).",
         "To send account emails: confirming an email address, invitations and password resets.",
         "To keep the service secure, for example limiting repeated sign-in attempts.",
         "Location is only used when an instructor turns the location check on, and the phone asks for permission first.",
+        "At centers that use the WhatsApp assistant: to answer questions about courses and note bookings. An AI writes these replies, not a person. It can't confirm a booking or decide anything about you; the center's team does that, and you can ask for a person in the chat at any time.",
       ], p: ["We do not sell information or show ads. We use PostHog to understand how the app is used (which pages are opened and which buttons are tapped) so we can improve it. Text on the screen and what you type are hidden from it."] },
       { h: "Who we share it with", p: ["Only the providers needed to run ClassCollect, each under their own privacy terms:"], list: [
         "Supabase: our database, file storage and sign-in provider. Its servers may be outside Egypt.",
         "Brevo: sends our account emails (it receives the email address and the email).",
         "GitHub Pages: hosts the website, so it receives visitors' IP addresses like any web server.",
-        "Zoom and WhatsApp: only when someone taps a Zoom link or a WhatsApp reminder, which opens that app under its own terms.",
+        "Zoom and WhatsApp: when someone taps a Zoom link or a WhatsApp reminder, that app opens under its own terms.",
+        "Meta (WhatsApp): at centers that use the WhatsApp assistant, it carries the messages to and from the center's number.",
+        "Anthropic (Claude): at those centers, it writes the assistant's replies. It receives the text of the chat and the number written from, on servers outside Egypt, and normally keeps them for up to 30 days. It doesn't receive photos, voice notes or files, or anything else from the center's records.",
         "PostHog: product analytics, hosted in the EU. It receives your account id (not your name or email), the pages you open, the buttons you tap, your device and browser type and your IP address.",
       ] },
       { h: "How long we keep it", p: [
         "As long as the center uses ClassCollect. Centers can edit or delete records at any time and can download a full copy (Settings → Import & backup).",
+        "WhatsApp chats stay until the center deletes them; its owner or admin can delete a chat with its messages and bookings.",
         "Expired QR and online-class sessions are removed automatically. When a center asks us to close its account, we delete its data within 30 days, except what the law requires us to keep.",
       ] },
       { h: "Your rights", p: [
@@ -149,22 +155,27 @@ const ar: Record<LegalPage, Doc> = {
         "مدفوعات InstaPay المُبلَّغ عنها في التطبيق: المبلغ ورقم العملية واسم المُرسِل.",
         "الحضور بـ QR مع تفعيل التحقق من الموقع: يُحفظ موقع المدرب عند فتح رمز QR مع جلسة الحضور. أما موقع الطالب فيُقارَن به فقط للتأكد من وجوده في القاعة ولا يُحفظ أبدًا.",
         "روابط اجتماعات Zoom التي يضيفها المركز أو المدرب للمجموعة.",
+        "في المراكز التي تستخدم مساعد واتساب: الرسائل المتبادلة مع رقم المركز، واسم المُرسِل ورقمه على واتساب، والحجوزات والطلبات التي تتم في المحادثة. أما الصور والرسائل الصوتية والملفات فتبقى لدى واتساب، ولا نجلبها إلا عندما يفتحها فريق المركز ولا نحفظها.",
       ] },
       { h: "لماذا نستخدمها", list: [
         "لتقديم الخدمة التي اشترك فيها المركز (اتفاقنا مع المركز).",
         "لإرسال رسائل الحساب: تأكيد البريد الإلكتروني والدعوات وإعادة تعيين كلمة المرور.",
         "للحفاظ على أمان الخدمة، مثل الحد من محاولات تسجيل الدخول المتكررة.",
         "يُستخدم الموقع فقط عندما يفعّل المدرب التحقق من الموقع، ويطلب الهاتف الإذن أولًا.",
+        "في المراكز التي تستخدم مساعد واتساب: للرد على الأسئلة عن الكورسات وتسجيل الحجوزات المبدئية. يكتب هذه الردود ذكاء اصطناعي وليس شخصًا. لا يمكنه تأكيد حجز أو اتخاذ أي قرار يخصك، فهذا دور فريق المركز، ويمكنك طلب التحدث مع موظف في أي وقت.",
       ], p: ["لا نبيع المعلومات ولا نعرض إعلانات. نستخدم PostHog لفهم طريقة استخدام التطبيق (الصفحات التي تُفتح والأزرار التي يُضغط عليها) لنحسّنه. النصوص المعروضة على الشاشة وما تكتبه مخفية عنه."] },
       { h: "مع من نشاركها", p: ["فقط مع مزوّدي الخدمات اللازمين لتشغيل ClassCollect، ولكل منهم شروط خصوصية خاصة به:"], list: [
         "Supabase: قاعدة البيانات وتخزين الملفات وتسجيل الدخول. قد تكون خوادمه خارج مصر.",
         "Brevo: يرسل رسائل الحساب (يستلم عنوان البريد والرسالة).",
         "GitHub Pages: يستضيف الموقع، لذا يستلم عناوين IP للزوار مثل أي خادم ويب.",
-        "Zoom وواتساب: فقط عندما يضغط شخص على رابط Zoom أو تذكير واتساب، فيُفتح ذلك التطبيق وفق شروطه.",
+        "Zoom وواتساب: عندما يضغط شخص على رابط Zoom أو تذكير واتساب، يُفتح ذلك التطبيق وفق شروطه.",
+        "Meta (واتساب): في المراكز التي تستخدم مساعد واتساب، تنقل الرسائل من رقم المركز وإليه.",
+        "Anthropic ‏(Claude): في تلك المراكز، يكتب ردود المساعد. يستلم نص المحادثة والرقم المُرسَل منه على خوادم خارج مصر، ويحتفظ بها عادةً لمدة تصل إلى 30 يومًا. لا يستلم الصور أو الرسائل الصوتية أو الملفات، ولا أي شيء آخر من سجلات المركز.",
         "PostHog: تحليلات استخدام التطبيق، خوادمه في الاتحاد الأوروبي. يستلم معرّف حسابك (وليس اسمك أو بريدك)، والصفحات التي تفتحها، والأزرار التي تضغطها، ونوع جهازك ومتصفحك، وعنوان IP.",
       ] },
       { h: "مدة الاحتفاظ", p: [
         "طوال فترة استخدام المركز لـ ClassCollect. يمكن للمركز تعديل السجلات أو حذفها في أي وقت وتنزيل نسخة كاملة (الإعدادات ← الاستيراد والنسخ الاحتياطي).",
+        "تبقى محادثات واتساب حتى يحذفها المركز، ويمكن لصاحبه أو مديره حذف المحادثة برسائلها وحجوزاتها.",
         "تُحذف جلسات QR والمحاضرات الأونلاين المنتهية تلقائيًا. وعندما يطلب المركز إغلاق حسابه نحذف بياناته خلال 30 يومًا، إلا ما يُلزمنا القانون بالاحتفاظ به.",
       ] },
       { h: "حقوقك", p: [

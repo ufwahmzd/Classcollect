@@ -392,6 +392,8 @@ export interface PlatformCenter {
   createdAt: string;
   activeStudents: number;
   owners: { name: string; email: string }[];
+  /** The WhatsApp assistant, once it was ever connected. */
+  whatsapp?: { phoneId?: string; phone: string; limit: number; enabled: boolean; conversations: number; costUsd: number };
 }
 
 /** What a ClassCollect admin sees. */
@@ -400,3 +402,66 @@ export interface Platform {
   centers: PlatformCenter[];
   requests: SubscriptionRequest[];
 }
+
+// ---- WhatsApp assistant (see supabase/functions/whatsapp)
+
+/** What the assistant may say. It answers from this text and nothing else. */
+export interface WaInfo { courses: string; place: string; rules: string }
+
+export type WaKind = "text" | "image" | "audio" | "video" | "document" | "sticker" | "location" | "contacts" | "other";
+export type WaAuthor = "student" | "bot" | "staff";
+
+export interface WaMessage {
+  id: number;
+  author: WaAuthor;
+  kind: WaKind;
+  body: string;
+  /** There is a photo, voice note or file to open. */
+  media?: boolean;
+  status: "" | "sent" | "delivered" | "read" | "failed";
+  error?: string;
+  /** The staff member who wrote it. */
+  by?: string;
+  at: string;
+}
+
+export interface WaChat {
+  id: string;
+  name: string;
+  /** Digits with the country code; missing when the person hides their number. */
+  phone?: string;
+  /** Who answers: the assistant, or a person. */
+  mode: "bot" | "staff";
+  unread: number;
+  at: string;
+  /** WhatsApp lets the center reply for 24 hours after this. */
+  lastInAt?: string;
+  last?: { author: WaAuthor; kind: WaKind; body: string; status: WaMessage["status"] };
+}
+
+/** Something for reception to do: confirm a booking, or answer a chat the assistant handed over. */
+export interface WaLead {
+  id: string;
+  chatId: string;
+  kind: "booking" | "staff";
+  name: string;
+  phone: string;
+  course: string;
+  slot: string;
+  note: string;
+  done: boolean;
+  doneBy?: string;
+  /** The WhatsApp notice to reception: "" = none was sent. */
+  notice: "" | "sent" | "failed";
+  at: string;
+}
+
+export interface WaState {
+  settings: { connected: boolean; phone: string; enabled: boolean; info: WaInfo; alertPhone: string; limit: number };
+  /** This calendar month. */
+  month: { conversations: number; bookings: number; handed: number };
+  chats: WaChat[];
+  leads: WaLead[];
+}
+
+export interface WaCheck { name: string; ok: boolean; detail?: string }

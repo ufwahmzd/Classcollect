@@ -35,6 +35,8 @@ export function canSee(role: Role | undefined, path: string): boolean {
   // Everyone opens Settings for "My account"; only owners and admins see the center tabs.
   if (path === "/settings") return true;
   if (role === "receptionist") return !["/expenses", "/reports", "/instructors"].includes(path);
+  // Students' chats are for the people who answer them (cc_wa_center in schema.sql).
+  if (role === "accountant") return path !== "/whatsapp";
   return true;
 }
 

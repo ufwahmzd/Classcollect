@@ -32,6 +32,7 @@ import PlatformAdmin, { PlatformStandalone } from "./pages/platform/Platform";
 import { LogoMark } from "./components/Logo";
 import Reminders from "./pages/Reminders";
 import Legal from "./pages/Legal";
+import WhatsAppPage from "./pages/WhatsApp";
 
 /** How long the loading screen stays at least, from page start (its bar fills in this time). */
 const SPLASH_MS = 2500;
@@ -121,6 +122,7 @@ export default function App() {
             <Route path="payments" element={<Payments />} />
             <Route path="installments" element={<Installments />} />
             <Route path="reminders" element={<Reminders />} />
+            <Route path="whatsapp" element={<Allowed path="/whatsapp"><WhatsAppPage /></Allowed>} />
             <Route path="expenses" element={<Allowed path="/expenses"><Expenses /></Allowed>} />
             <Route path="reports" element={<Allowed path="/reports"><Reports /></Allowed>} />
             <Route path="instructors" element={<Allowed path="/instructors"><Instructors /></Allowed>} />
