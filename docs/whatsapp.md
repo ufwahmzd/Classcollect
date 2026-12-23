@@ -22,7 +22,7 @@ They only go into Supabase's secrets (part 3).
 Whoever has access to the Supabase project does this once, and again after a change:
 
 1. Run [`supabase/schema.sql`](../supabase/schema.sql) in the SQL Editor (safe to re-run).
-2. Deploy the function: `npx supabase functions deploy whatsapp --use-api`
+2. Deploy the function: `npx supabase functions deploy whatsapp --remote=gndmqeundmeimypedbgz --use-api`
    (`supabase/config.toml` already says it checks callers itself).
 
 ## 2. Create the Meta app

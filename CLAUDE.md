@@ -67,7 +67,10 @@ Read this first in every session. Keep it up to date when something here changes
   `src/lib/whatsapp.ts`, `src/pages/WhatsApp.tsx` and a dialog in `Platform.tsx`.
   Setup steps for the owner: `docs/whatsapp.md`. Keys live only in Supabase's
   function secrets. A change to the function goes live only with
-  `npx supabase functions deploy whatsapp --use-api`, not with the GitHub deploy:
-  ask first, like the database. A conversation is one person over 24 hours; the
+  `npx supabase functions deploy whatsapp --remote=gndmqeundmeimypedbgz --use-api`, not with the GitHub deploy:
+  ask first, like the database (add `--yes`, and set `SUPABASE_ACCESS_TOKEN` to any
+  `sbp_` + 40 zeros; the proxy swaps in the real one). Database and function are
+  live since 23 Dec 2026; the Meta and Claude keys aren't in yet, so no real message
+  has been tried. A conversation is one person over 24 hours; the
   monthly limit is per center. Since October 2026 Meta charges for replies after
   the first 1,000 a month per number.
