@@ -1,0 +1,7 @@
+# Settings for the Supabase CLI (npx supabase functions deploy whatsapp).
+project_id = "gndmqeundmeimypedbgz"
+
+# Meta can't sign in to Supabase, so the function checks every call itself:
+# Meta's signature on webhooks, the staff member's sign-in on everything else.
+[functions.whatsapp]
+verify_jwt = false

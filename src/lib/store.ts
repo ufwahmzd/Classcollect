@@ -7,7 +7,7 @@
 
 import { useSyncExternalStore } from "react";
 import { produce, setAutoFreeze } from "immer";
-import type { AttendanceMark, Billing, CheckInResult, Db, FileRef, InstaPaySettings, Material, PaidPlan, PlanId, Platform, QrState, LiveClass, LiveJoin, ReportSummary, Session, Spot, Submission, SubscriptionRequest, User } from "./types";
+import type { AttendanceMark, Billing, CheckInResult, Db, FileRef, InstaPaySettings, Material, PaidPlan, PlanId, Platform, PlatformCenter, QrState, LiveClass, LiveJoin, ReportSummary, Session, Spot, Submission, SubscriptionRequest, User } from "./types";
 import { DB_VERSION, DEMO_ZOOM, demoMaterials, demoTeaching, emptyDb, seedDb } from "./seed";
 import { demoFiles, downloadBlob, fileProblem, fileType, safeName, toRef } from "./files";
 import { addDays, addMonths, today } from "./dates";
@@ -148,6 +148,7 @@ function savedDemoUser(): User | null {
 interface DemoPlatform {
   instapay: InstaPaySettings;
   requests: SubscriptionRequest[];
+  whatsapp?: PlatformCenter["whatsapp"];
 }
 
 function freshDemoPlatform(): DemoPlatform {
@@ -201,6 +202,7 @@ function demoViews(db: Db, user: User | null): Pick<State, "billing" | "platform
             id: DEMO_CENTER, name: db.center.name, phone: db.center.phone, plan: db.center.plan, paidUntil: db.center.paidUntil,
             createdAt: "2025-09-01T08:00:00.000Z", activeStudents: activeStudents(db),
             owners: db.staff.filter((s) => s.role === "owner" && s.status === "active").map((s) => ({ name: s.name, email: s.email })),
+            whatsapp: p.whatsapp ?? { phoneId: "100000000000001", phone: "+20 100 000 0100", limit: 250, enabled: true, conversations: 34, costUsd: 1.92 },
           }],
           requests: p.requests.map((r) => ({ ...r, centerName: db.center.name })).sort(newestFirst),
         }
@@ -321,6 +323,7 @@ export function resetDemo() {
   saveDemo(fresh);
   saveDemoPlatform(freshDemoPlatform());
   demoFiles.clear();
+  localStorage.removeItem("classcollect.demo.whatsapp"); // see whatsapp.ts
   set({ db: fresh, ...demoViews(fresh, state.user) });
 }
 
@@ -689,6 +692,22 @@ export async function setCenterPlan(centerId: string, plan: PlanId, paidUntil: s
     if (plan === "free") delete d.center.paidUntil;
     else d.center.paidUntil = paidUntil!;
   });
+  set(demoViews(state.db, state.user));
+  return null;
+}
+
+/** A ClassCollect admin connects a center's WhatsApp number ("" disconnects it). */
+export async function connectWhatsApp(centerId: string, phoneId: string, phone: string, limit: number): Promise<string | null> {
+  if (!state.platform) return OOPS;
+  if (phoneId && !/^\d{5,30}$/.test(phoneId)) return "Enter the phone number ID from Meta (digits only).";
+  if (state.mode === "cloud") {
+    const err = await cloud.waDo("cc_wa_connect", { p_center: centerId, p_phone_id: phoneId, p_phone: phone, p_limit: limit });
+    await reload().catch(() => undefined);
+    return err;
+  }
+  const p = loadDemoPlatform();
+  p.whatsapp = { phoneId: phoneId || undefined, phone, limit, enabled: true, conversations: 34, costUsd: 1.92 };
+  saveDemoPlatform(p);
   set(demoViews(state.db, state.user));
   return null;
 }

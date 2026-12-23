@@ -4,7 +4,7 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { StudentLiveBanner } from "./LiveClass";
 import {
   LayoutGrid, Users, BookOpen, CalendarCheck, Wallet, CalendarClock, Receipt, BarChart3,
-  GraduationCap, CalendarRange, Settings, LogOut, Menu, X, Languages, Moon, Sun, Loader2, CloudCheck, ShieldCheck, WifiOff, Library, Search, MessageCircle, type LucideIcon,
+  GraduationCap, CalendarRange, Settings, LogOut, Menu, X, Languages, Moon, Sun, Loader2, CloudCheck, ShieldCheck, WifiOff, Library, Search, MessageCircle, Bot, type LucideIcon,
 } from "lucide-react";
 import { useDb, useUser, signOut, useAppState, dismissSyncError, usePlatform } from "../lib/store";
 import { effectivePlan } from "../lib/logic";
@@ -16,6 +16,7 @@ import { paymentReminders } from "../lib/reminders";
 import { InstallButton } from "./Install";
 import { CommandMenu, shortcutLabel, useCommandShortcut, type CommandItem } from "./CommandMenu";
 import { byId } from "../lib/lookup";
+import { useWhatsApp, waWaiting } from "../lib/whatsapp";
 
 // Teaching comes first: the center exists to teach. Money and admin follow.
 const NAV = [
@@ -36,6 +37,7 @@ const NAV = [
     { to: "/reports", label: "Reports", icon: BarChart3 },
   ] },
   { section: "Manage", items: [
+    { to: "/whatsapp", label: "WhatsApp assistant", icon: Bot },
     { to: "/settings", label: "Settings", icon: Settings },
   ] },
 ];
@@ -251,6 +253,8 @@ export function Layout() {
   const pendingIp = db.paymentRequests.filter((r) => r.status === "pending").length;
   const toGrade = db.submissions.filter((s) => !s.gradedAt).length;
   const platform = usePlatform();
+  // Only centers whose WhatsApp number is connected have this page.
+  const wa = useWhatsApp(canSee(me?.role, "/whatsapp"));
   // Overdue installments nobody has sent a reminder for today.
   const toRemind = useMemo(() => {
     const day = new Date().toISOString().slice(0, 10);
@@ -261,10 +265,11 @@ export function Layout() {
 
   const groups: NavGroup[] = NAV.map((g) => ({
     section: g.section,
-    items: g.items.filter((i) => canSee(me?.role, i.to)).map((i) => ({
+    items: g.items.filter((i) => canSee(me?.role, i.to) && (i.to !== "/whatsapp" || wa)).map((i) => ({
       ...i,
       badge: i.to === "/material" ? countBadge(toGrade, t("Answers to grade"))
         : i.to === "/payments" ? countBadge(pendingIp, t("InstaPay payments to check"), true)
+        : i.to === "/whatsapp" && wa ? countBadge(waWaiting(wa), t("Waiting for your team"), true)
         : i.to === "/reminders" ? countBadge(toRemind, t("Overdue to remind"), true) : undefined,
     })),
   }));

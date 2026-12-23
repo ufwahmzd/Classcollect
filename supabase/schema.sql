@@ -14,6 +14,7 @@
 --   subscription_requests  a center's InstaPay payments to ClassCollect for a
 --                plan; platform_admins (who runs ClassCollect) approve them.
 --   platform     ClassCollect's own settings: where centers send that money.
+--   wa_*         the WhatsApp assistant: chats, bookings and settings (last section).
 --   storage      course files live in the private "course-files" bucket:
 --                <center>/m/<material>/<file>            material from the instructor
 --                <center>/s/<material>/<student>/<file>  a student's answer
@@ -1066,6 +1067,7 @@ begin
         'id', c.id, 'name', c.data -> 'name', 'phone', c.data -> 'phone',
         'plan', c.data -> 'plan', 'paidUntil', c.data -> 'paidUntil',
         'createdAt', to_char(c.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+        'whatsapp', public.cc_wa_admin_json(c.id),
         'activeStudents', (select count(*) from public.records r where r.center_id = c.id
                            and r.collection = 'students' and r.data ->> 'status' = 'active'),
         'owners', (select coalesce(jsonb_agg(jsonb_build_object('name', r.data -> 'name', 'email', r.data -> 'email')), '[]')
@@ -2147,3 +2149,475 @@ end $$;
 
 revoke all on function public.cc_update_me(text, text) from public, anon;
 grant execute on function public.cc_update_me(text, text) to authenticated;
+
+-- ---------------------------------------------------------------- WhatsApp assistant
+-- A center's WhatsApp number can be answered by an assistant (see
+-- supabase/functions/whatsapp and docs/whatsapp.md). Meta sends each message to
+-- that function, which saves it here, asks Claude for a reply written only from
+-- wa_settings.info, sends it and saves it too.
+--
+--   wa_settings  one row per connected center: its number, what the assistant
+--                may say, and how many conversations a month it may answer.
+--   wa_chats     one row per person who writes. mode 'bot' = the assistant
+--                answers, 'staff' = a person has taken over.
+--   wa_messages  every message in and out.
+--   wa_leads     what reception has to do: a booking to confirm, or a chat the
+--                assistant handed over.
+--   wa_usage     what each month used and cost.
+--
+-- Nobody reads these tables directly. Staff go through the cc_wa_* functions
+-- granted to authenticated; the ones granted to service_role are only for the
+-- whatsapp function.
+
+create table if not exists public.wa_settings (
+  center_id uuid primary key references public.centers (id) on delete cascade,
+  phone_id text unique check (phone_id ~ '^\d{5,30}$'), -- Meta's "Phone number ID"; null = not connected
+  phone text not null default '' check (length(phone) <= 40), -- the number people see
+  monthly_limit int not null default 250 check (monthly_limit between 0 and 100000),
+  enabled boolean not null default false,
+  info jsonb not null default '{"courses":"","place":"","rules":""}',
+  alert_phone text not null default '' check (length(alert_phone) <= 40), -- reception's own WhatsApp
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.wa_chats (
+  id uuid primary key default gen_random_uuid(),
+  center_id uuid not null references public.centers (id) on delete cascade,
+  -- People with a WhatsApp username may arrive without a phone number: then
+  -- user_ref, Meta's id for that person at this business, is all there is.
+  phone text check (phone ~ '^\d{6,20}$'),
+  user_ref text check (length(user_ref) <= 200),
+  name text not null default '',
+  mode text not null default 'bot' check (mode in ('bot', 'staff')),
+  staff_at timestamptz,             -- when a person took over or last replied
+  unread int not null default 0,
+  last_at timestamptz not null default now(),
+  last_in_at timestamptz,           -- WhatsApp allows free replies for 24 hours after this
+  convo_at timestamptz,             -- when the conversation being counted started
+  answered_id bigint not null default 0, -- newest incoming message already dealt with
+  busy_until timestamptz,           -- a reply is being written: stops double replies
+  created_at timestamptz not null default now(),
+  check (phone is not null or user_ref is not null)
+);
+create unique index if not exists wa_chats_phone_idx on public.wa_chats (center_id, phone) where phone is not null;
+create unique index if not exists wa_chats_user_idx on public.wa_chats (center_id, user_ref) where user_ref is not null;
+create index if not exists wa_chats_last_idx on public.wa_chats (center_id, last_at desc);
+
+create table if not exists public.wa_messages (
+  id bigint generated always as identity primary key,
+  chat_id uuid not null references public.wa_chats (id) on delete cascade,
+  wa_id text unique,                -- Meta's id; also stops the same message counting twice
+  author text not null check (author in ('student', 'bot', 'staff')),
+  kind text not null default 'text',
+  body text not null default '',
+  media_id text,
+  status text not null default '' check (status in ('', 'sent', 'delivered', 'read', 'failed')),
+  error text,
+  staff_id text,
+  at timestamptz not null default now()
+);
+create index if not exists wa_messages_chat_idx on public.wa_messages (chat_id, id);
+
+create table if not exists public.wa_leads (
+  id uuid primary key default gen_random_uuid(),
+  center_id uuid not null references public.centers (id) on delete cascade,
+  chat_id uuid not null references public.wa_chats (id) on delete cascade,
+  kind text not null check (kind in ('booking', 'staff')),
+  name text not null default '',
+  phone text not null default '',
+  course text not null default '',
+  slot text not null default '',
+  note text not null default '',
+  done boolean not null default false,
+  done_by text,
+  done_at timestamptz,
+  notice_id text,                   -- the WhatsApp notice sent to reception
+  notice text not null default '' check (notice in ('', 'sent', 'failed')),
+  created_at timestamptz not null default now()
+);
+create index if not exists wa_leads_center_idx on public.wa_leads (center_id, created_at desc);
+create index if not exists wa_leads_notice_idx on public.wa_leads (notice_id) where notice_id is not null;
+
+create table if not exists public.wa_usage (
+  center_id uuid not null references public.centers (id) on delete cascade,
+  month date not null,
+  conversations int not null default 0,
+  replies int not null default 0,
+  tokens_in bigint not null default 0,
+  tokens_cached bigint not null default 0,
+  tokens_out bigint not null default 0,
+  cost_usd numeric not null default 0,
+  primary key (center_id, month)
+);
+
+alter table public.wa_settings enable row level security;
+alter table public.wa_chats enable row level security;
+alter table public.wa_messages enable row level security;
+alter table public.wa_leads enable row level security;
+alter table public.wa_usage enable row level security;
+revoke all on public.wa_settings, public.wa_chats, public.wa_messages, public.wa_leads, public.wa_usage from public, anon, authenticated;
+
+create or replace function public.cc_wa_month() returns date
+language sql stable set search_path = '' as $$
+  select date_trunc('month', now() at time zone 'Africa/Cairo')::date
+$$;
+
+create or replace function public.cc_wa_iso(t timestamptz) returns text
+language sql immutable set search_path = '' as $$
+  select to_char(t at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+$$;
+
+create or replace function public.cc_wa_lead_json(l public.wa_leads) returns jsonb
+language sql stable set search_path = '' as $$
+  select jsonb_strip_nulls(jsonb_build_object('id', l.id, 'chatId', l.chat_id, 'kind', l.kind, 'name', l.name,
+    'phone', l.phone, 'course', l.course, 'slot', l.slot, 'note', l.note, 'done', l.done, 'doneBy', l.done_by,
+    'notice', l.notice, 'at', public.cc_wa_iso(l.created_at)))
+$$;
+
+-- ---- for the whatsapp function only
+
+-- Save an incoming message. Returns {chat, message} when the assistant should
+-- answer it, or null: an unknown number, a repeat delivery, the assistant is
+-- off, or a person has taken over. After 24 quiet hours from the staff the
+-- assistant answers again.
+create or replace function public.cc_wa_receive(p jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  s public.wa_settings;
+  c public.wa_chats;
+  ph text := nullif(regexp_replace(coalesce(p ->> 'phone', ''), '\D', '', 'g'), '');
+  ref text := nullif(p ->> 'userRef', '');
+  mid bigint;
+begin
+  select * into s from public.wa_settings where phone_id = p ->> 'phoneId';
+  if not found or (ph is null and ref is null) then return null; end if;
+  -- One message at a time per person, so two first messages make one chat.
+  perform pg_advisory_xact_lock(hashtextextended('wa:' || s.center_id::text, 0));
+  if exists (select 1 from public.wa_messages where wa_id = p ->> 'waId') then return null; end if;
+
+  select * into c from public.wa_chats where center_id = s.center_id and user_ref = ref for update;
+  if not found then
+    select * into c from public.wa_chats where center_id = s.center_id and phone = ph for update;
+  end if;
+  if c.id is null then
+    insert into public.wa_chats (center_id, phone, user_ref, name)
+      values (s.center_id, ph, ref, left(coalesce(p ->> 'name', ''), 100)) returning * into c;
+  end if;
+  insert into public.wa_messages (chat_id, wa_id, author, kind, body, media_id)
+    values (c.id, p ->> 'waId', 'student', left(coalesce(p ->> 'kind', 'text'), 20),
+            left(coalesce(p ->> 'body', ''), 4096), left(p ->> 'mediaId', 200))
+    returning id into mid;
+  update public.wa_chats x set
+      name = coalesce(nullif(left(p ->> 'name', 100), ''), x.name),
+      user_ref = coalesce(x.user_ref, ref),
+      phone = case when x.phone is null and ph is not null and not exists
+                (select 1 from public.wa_chats o where o.center_id = x.center_id and o.phone = ph) then ph else x.phone end,
+      mode = case when x.mode = 'staff' and coalesce(x.staff_at, x.created_at) < now() - interval '24 hours' then 'bot' else x.mode end,
+      unread = x.unread + 1, last_at = now(), last_in_at = now()
+    where x.id = c.id returning * into c;
+  if s.enabled and c.mode = 'bot' then return jsonb_build_object('chat', c.id, 'message', mid); end if;
+  return null;
+end $$;
+
+-- Take a chat to answer it. Null when there is nothing to do: a newer message
+-- arrived (its own call answers everything together), someone else is writing
+-- the reply, or a person took over. action:
+--   answer  write a reply from info and history
+--   limit   the month's conversations are used up: tell the student a person will reply
+--   cap     40 replies to one person in a day: something is wrong, hand it over
+create or replace function public.cc_wa_claim(p_chat uuid, p_message bigint) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  c public.wa_chats;
+  s public.wa_settings;
+  newest bigint;
+  used int;
+  act text := 'answer';
+begin
+  select * into c from public.wa_chats where id = p_chat for update;
+  if not found or c.mode <> 'bot' or c.busy_until > now() then return null; end if;
+  select * into s from public.wa_settings where center_id = c.center_id for update;
+  if not found or not s.enabled or s.phone_id is null then return null; end if;
+  select max(id) into newest from public.wa_messages where chat_id = c.id and author = 'student';
+  if newest is null or newest <= c.answered_id or newest <> p_message then return null; end if;
+
+  if (select count(*) from public.wa_messages where chat_id = c.id and author = 'bot' and at > now() - interval '24 hours') >= 40 then
+    act := 'cap';
+  elsif c.convo_at is null or c.convo_at < now() - interval '24 hours' then
+    -- A conversation is one person over 24 hours, counted when it starts.
+    select u.conversations into used from public.wa_usage u where u.center_id = c.center_id and u.month = public.cc_wa_month();
+    if coalesce(used, 0) >= s.monthly_limit then
+      act := 'limit';
+    else
+      insert into public.wa_usage (center_id, month, conversations) values (c.center_id, public.cc_wa_month(), 1)
+        on conflict (center_id, month) do update set conversations = public.wa_usage.conversations + 1;
+      update public.wa_chats set convo_at = now() where id = c.id;
+    end if;
+  end if;
+  update public.wa_chats set busy_until = now() + interval '2 minutes' where id = c.id;
+
+  return jsonb_build_object('action', act, 'upTo', newest, 'phoneId', s.phone_id, 'phone', c.phone, 'userRef', c.user_ref,
+    'lastWaId', (select wa_id from public.wa_messages where id = newest),
+    'center', (select x.data ->> 'name' from public.centers x where x.id = c.center_id),
+    'info', s.info, 'alertPhone', s.alert_phone,
+    'bookings', (select count(*) from public.wa_leads l where l.chat_id = c.id and l.kind = 'booking' and not l.done),
+    'waiting', exists (select 1 from public.wa_leads l where l.chat_id = c.id and l.kind = 'staff' and not l.done),
+    'history', (select coalesce(jsonb_agg(jsonb_build_object('author', h.author, 'kind', h.kind, 'body', h.body) order by h.id), '[]')
+                from (select * from public.wa_messages where chat_id = c.id and status <> 'failed' and id <= newest
+                      order by id desc limit 40) h));
+end $$;
+
+-- Save a message that was sent (or that couldn't be). A staff reply takes the
+-- chat over from the assistant.
+create or replace function public.cc_wa_log(p jsonb) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare
+  cid uuid := (p ->> 'chat')::uuid;
+  mid bigint;
+begin
+  insert into public.wa_messages (chat_id, wa_id, author, body, status, error, staff_id)
+    values (cid, nullif(p ->> 'waId', ''), p ->> 'author', left(p ->> 'body', 4096),
+            case when p ->> 'error' is null then 'sent' else 'failed' end, left(p ->> 'error', 300), p ->> 'staffId')
+    returning id into mid;
+  update public.wa_chats set last_at = now() where id = cid;
+  if p ->> 'author' = 'staff' and p ->> 'error' is null then
+    update public.wa_chats set mode = 'staff', staff_at = now(), unread = 0, answered_id = mid where id = cid;
+  end if;
+  return mid;
+end $$;
+
+-- Something for reception to do. 'replace' corrects this chat's last open booking.
+create or replace function public.cc_wa_add_lead(p_chat uuid, p jsonb) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  c public.wa_chats;
+  lid uuid;
+begin
+  select * into c from public.wa_chats where id = p_chat;
+  if not found then return null; end if;
+  if p ->> 'kind' = 'staff' then
+    update public.wa_chats set mode = 'staff', staff_at = now() where id = c.id;
+    select id into lid from public.wa_leads where chat_id = c.id and kind = 'staff' and not done order by created_at desc limit 1;
+  elsif coalesce((p ->> 'replace')::boolean, false) then
+    select id into lid from public.wa_leads where chat_id = c.id and kind = 'booking' and not done order by created_at desc limit 1;
+  end if;
+  if lid is null then
+    insert into public.wa_leads (center_id, chat_id, kind) values (c.center_id, c.id, p ->> 'kind') returning id into lid;
+  end if;
+  update public.wa_leads set
+      name = left(coalesce(nullif(p ->> 'name', ''), c.name), 100),
+      phone = left(coalesce(nullif(p ->> 'phone', ''), c.phone, ''), 40),
+      course = left(coalesce(p ->> 'course', ''), 200), slot = left(coalesce(p ->> 'slot', ''), 200),
+      note = left(coalesce(p ->> 'note', ''), 500)
+    where id = lid;
+  return lid;
+end $$;
+
+create or replace function public.cc_wa_notice(p_lead uuid, p_wa_id text, p_ok boolean) returns void
+language sql security definer set search_path = '' as $$
+  update public.wa_leads set notice_id = p_wa_id, notice = case when p_ok then 'sent' else 'failed' end where id = p_lead
+$$;
+
+-- The reply is done: count what it used and let the chat go. Returns the
+-- newest message if more arrived meanwhile and the assistant should go on.
+create or replace function public.cc_wa_release(p_chat uuid, p_up_to bigint, p_usage jsonb) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare
+  c public.wa_chats;
+  newest bigint;
+begin
+  update public.wa_chats set answered_id = greatest(answered_id, p_up_to), busy_until = null where id = p_chat returning * into c;
+  if not found then return null; end if;
+  if p_usage is not null then
+    insert into public.wa_usage as u (center_id, month, replies, tokens_in, tokens_cached, tokens_out, cost_usd)
+      values (c.center_id, public.cc_wa_month(), 1, (p_usage ->> 'in')::bigint, (p_usage ->> 'cached')::bigint,
+              (p_usage ->> 'out')::bigint, (p_usage ->> 'cost')::numeric)
+      on conflict (center_id, month) do update set replies = u.replies + 1, tokens_in = u.tokens_in + excluded.tokens_in,
+        tokens_cached = u.tokens_cached + excluded.tokens_cached, tokens_out = u.tokens_out + excluded.tokens_out,
+        cost_usd = u.cost_usd + excluded.cost_usd;
+  end if;
+  select max(id) into newest from public.wa_messages where chat_id = c.id and author = 'student';
+  return case when c.mode = 'bot' and newest > c.answered_id then newest end;
+end $$;
+
+-- Delivery updates arrive in any order: never step back from read to sent.
+create or replace function public.cc_wa_status(p_wa_id text, p_status text, p_error text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  steps text[] := array['', 'sent', 'delivered', 'read', 'failed'];
+begin
+  if p_status = 'played' then p_status := 'read'; end if;
+  if array_position(steps, p_status) is null then return; end if;
+  update public.wa_messages set status = p_status, error = left(p_error, 300)
+    where wa_id = p_wa_id and author <> 'student' and array_position(steps, status) < array_position(steps, p_status);
+  if p_status = 'failed' then update public.wa_leads set notice = 'failed' where notice_id = p_wa_id; end if;
+end $$;
+
+-- ---- for the center's staff
+
+-- The caller's center, if their role handles student chats.
+create or replace function public.cc_wa_center() returns uuid
+language sql stable security definer set search_path = '' as $$
+  select case when public.cc_role() in ('owner', 'admin', 'receptionist') then public.cc_staff_center() end
+$$;
+
+-- Everything the WhatsApp page lists; null when the center has no assistant.
+create or replace function public.cc_wa_state() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  cid uuid := public.cc_wa_center();
+  s public.wa_settings;
+begin
+  select * into s from public.wa_settings where center_id = cid;
+  if not found then return null; end if;
+  return jsonb_build_object(
+    'settings', jsonb_build_object('connected', s.phone_id is not null, 'phone', s.phone, 'enabled', s.enabled,
+      'info', s.info, 'alertPhone', s.alert_phone, 'limit', s.monthly_limit),
+    'month', jsonb_build_object(
+      'conversations', coalesce((select u.conversations from public.wa_usage u where u.center_id = cid and u.month = public.cc_wa_month()), 0),
+      'bookings', (select count(*) from public.wa_leads l where l.center_id = cid and l.kind = 'booking'
+                   and l.created_at at time zone 'Africa/Cairo' >= public.cc_wa_month()),
+      'handed', (select count(*) from public.wa_leads l where l.center_id = cid and l.kind = 'staff'
+                 and l.created_at at time zone 'Africa/Cairo' >= public.cc_wa_month())),
+    'chats', (select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', c.id, 'name', c.name, 'phone', c.phone,
+        'mode', c.mode, 'unread', c.unread, 'at', public.cc_wa_iso(c.last_at), 'lastInAt', public.cc_wa_iso(c.last_in_at),
+        'last', (select jsonb_build_object('author', m.author, 'kind', m.kind, 'body', left(m.body, 120), 'status', m.status)
+                 from public.wa_messages m where m.chat_id = c.id order by m.id desc limit 1))) order by c.last_at desc), '[]')
+      from (select * from public.wa_chats where center_id = cid order by last_at desc limit 200) c),
+    'leads', (select coalesce(jsonb_agg(public.cc_wa_lead_json(l) order by l.created_at desc), '[]')
+      from (select * from public.wa_leads where center_id = cid order by done, created_at desc limit 200) l));
+end $$;
+
+-- One chat's messages. Opening it marks it as read.
+create or replace function public.cc_wa_chat(p_chat uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  cid uuid := public.cc_wa_center();
+begin
+  update public.wa_chats set unread = 0 where id = p_chat and center_id = cid;
+  if not found then raise exception 'CC_FORBIDDEN: not your chat'; end if;
+  return (select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', m.id, 'author', m.author, 'kind', m.kind, 'body', m.body,
+      'media', case when m.media_id is not null then true end, 'status', m.status, 'error', m.error,
+      'by', (select r.data ->> 'name' from public.records r where r.center_id = cid and r.collection = 'staff' and r.id = m.staff_id),
+      'at', public.cc_wa_iso(m.at))) order by m.id), '[]')
+    from (select * from public.wa_messages where chat_id = p_chat order by id desc limit 300) m);
+end $$;
+
+-- Hand a chat to a person, or back to the assistant.
+create or replace function public.cc_wa_set_mode(p_chat uuid, p_mode text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_mode is null or p_mode not in ('bot', 'staff') then raise exception 'CC_INVALID: mode'; end if;
+  -- Going back to the assistant, it answers from the next message on.
+  update public.wa_chats c set mode = p_mode, staff_at = case when p_mode = 'staff' then now() end,
+      answered_id = greatest(c.answered_id, coalesce((select max(id) from public.wa_messages where chat_id = c.id), 0))
+    where c.id = p_chat and c.center_id = public.cc_wa_center();
+  if not found then raise exception 'CC_FORBIDDEN: not your chat'; end if;
+end $$;
+
+create or replace function public.cc_wa_lead_done(p_lead uuid, p_done boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  cid uuid := public.cc_wa_center();
+begin
+  update public.wa_leads set done = coalesce(p_done, false), done_at = case when p_done then now() end,
+      done_by = case when p_done then (select r.data ->> 'name' from public.memberships m join public.records r
+        on r.center_id = m.center_id and r.collection = 'staff' and r.id = m.record_id where m.user_id = auth.uid()) end
+    where id = p_lead and center_id = cid;
+  if not found then raise exception 'CC_FORBIDDEN: not your booking'; end if;
+end $$;
+
+-- What the assistant may say, and whether it answers: owners and admins.
+create or replace function public.cc_wa_save(p jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  i jsonb := p -> 'info';
+begin
+  if coalesce(public.cc_role() not in ('owner', 'admin'), true) then raise exception 'CC_FORBIDDEN: only owners and admins'; end if;
+  if not coalesce(jsonb_typeof(i) = 'object' and public.cc_text(i, 'courses', 8000) and public.cc_text(i, 'place', 1000)
+      and public.cc_text(i, 'rules', 3000) and jsonb_typeof(p -> 'enabled') = 'boolean' and public.cc_text(p, 'alertPhone', 40)
+      and p ->> 'alertPhone' ~ '^[0-9+() -]*$', false) then
+    raise exception 'CC_INVALID: assistant details';
+  end if;
+  if (p ->> 'enabled')::boolean and length(trim(i ->> 'courses')) = 0 then raise exception 'CC_INVALID: assistant courses'; end if;
+  update public.wa_settings set enabled = (p ->> 'enabled')::boolean, alert_phone = trim(p ->> 'alertPhone'),
+      info = jsonb_build_object('courses', trim(i ->> 'courses'), 'place', trim(i ->> 'place'), 'rules', trim(i ->> 'rules'))
+    where center_id = public.cc_staff_center();
+  if not found then raise exception 'CC_FORBIDDEN: no assistant'; end if;
+end $$;
+
+-- Delete a person's chat, messages and bookings, for example when they ask.
+create or replace function public.cc_wa_delete_chat(p_chat uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if coalesce(public.cc_role() not in ('owner', 'admin'), true) then raise exception 'CC_FORBIDDEN: only owners and admins'; end if;
+  delete from public.wa_chats where id = p_chat and center_id = public.cc_staff_center();
+  if not found then raise exception 'CC_FORBIDDEN: not your chat'; end if;
+end $$;
+
+-- The whatsapp function asks these with the staff member's own sign-in before
+-- it sends their reply or fetches a photo or voice note.
+create or replace function public.cc_wa_outgoing(p_chat uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('phoneId', s.phone_id, 'phone', c.phone, 'userRef', c.user_ref,
+      'open', coalesce(c.last_in_at > now() - interval '24 hours', false),
+      'staffId', (select m.record_id from public.memberships m where m.user_id = auth.uid()))
+    from public.wa_chats c join public.wa_settings s on s.center_id = c.center_id
+    where c.id = p_chat and c.center_id = public.cc_wa_center() and s.phone_id is not null
+$$;
+
+create or replace function public.cc_wa_media(p_message bigint) returns text
+language sql stable security definer set search_path = '' as $$
+  select m.media_id from public.wa_messages m join public.wa_chats c on c.id = m.chat_id
+    where m.id = p_message and c.center_id = public.cc_wa_center()
+$$;
+
+-- ---- for ClassCollect admins
+
+-- Connect a center's number (or disconnect it with an empty id). Chats stay.
+create or replace function public.cc_wa_connect(p_center uuid, p_phone_id text, p_phone text, p_limit int) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  pid text := nullif(trim(coalesce(p_phone_id, '')), '');
+begin
+  if not public.cc_is_admin() then raise exception 'CC_FORBIDDEN: ClassCollect admins only'; end if;
+  if pid !~ '^\d{5,30}$' then raise exception 'CC_INVALID: phone number id'; end if;
+  if p_limit is null or p_limit not between 0 and 100000 then raise exception 'CC_INVALID: conversation limit'; end if;
+  if exists (select 1 from public.wa_settings where phone_id = pid and center_id <> p_center) then
+    raise exception 'CC_INVALID: number already connected';
+  end if;
+  insert into public.wa_settings (center_id, phone_id, phone, monthly_limit)
+    values (p_center, pid, left(trim(coalesce(p_phone, '')), 40), p_limit)
+    on conflict (center_id) do update set phone_id = excluded.phone_id, phone = excluded.phone, monthly_limit = excluded.monthly_limit;
+end $$;
+
+-- A center's number and this month's use, for the ClassCollect admin page.
+create or replace function public.cc_wa_admin_json(p_center uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_strip_nulls(jsonb_build_object('phoneId', s.phone_id, 'phone', s.phone, 'limit', s.monthly_limit, 'enabled', s.enabled,
+      'conversations', coalesce(u.conversations, 0), 'costUsd', coalesce(round(u.cost_usd, 4), 0)))
+    from public.wa_settings s left join public.wa_usage u on u.center_id = s.center_id and u.month = public.cc_wa_month()
+    where s.center_id = p_center
+$$;
+
+do $$
+declare
+  f text;
+begin
+  -- Only the whatsapp function (service role).
+  foreach f in array array['cc_wa_receive(jsonb)', 'cc_wa_claim(uuid, bigint)', 'cc_wa_log(jsonb)', 'cc_wa_add_lead(uuid, jsonb)',
+      'cc_wa_notice(uuid, text, boolean)', 'cc_wa_release(uuid, bigint, jsonb)', 'cc_wa_status(text, text, text)'] loop
+    execute format('revoke all on function public.%s from public, anon, authenticated', f);
+    execute format('grant execute on function public.%s to service_role', f);
+  end loop;
+  -- Signed-in people; each one checks the role itself.
+  foreach f in array array['cc_wa_state()', 'cc_wa_chat(uuid)', 'cc_wa_set_mode(uuid, text)', 'cc_wa_lead_done(uuid, boolean)',
+      'cc_wa_save(jsonb)', 'cc_wa_delete_chat(uuid)', 'cc_wa_outgoing(uuid)', 'cc_wa_media(bigint)', 'cc_wa_connect(uuid, text, text, int)'] loop
+    execute format('revoke all on function public.%s from public, anon', f);
+    execute format('grant execute on function public.%s to authenticated', f);
+  end loop;
+  -- Helpers the functions above call.
+  foreach f in array array['cc_wa_month()', 'cc_wa_iso(timestamptz)', 'cc_wa_lead_json(public.wa_leads)', 'cc_wa_center()', 'cc_wa_admin_json(uuid)'] loop
+    execute format('revoke all on function public.%s from public, anon, authenticated', f);
+  end loop;
+end $$;

@@ -4,7 +4,7 @@
 // without them the app runs as a demo only.
 
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
-import type { Billing, Center, Db, FileRef, InstaPaySettings, Material, PlanId, Platform, User, QrState, CheckInResult, Spot, ReportSummary, LiveClass, LiveJoin } from "./types";
+import type { WaCheck, WaMessage, WaState, WaInfo, Billing, Center, Db, FileRef, InstaPaySettings, Material, PlanId, Platform, User, QrState, CheckInResult, Spot, ReportSummary, LiveClass, LiveJoin } from "./types";
 import { emptyDb } from "./seed";
 import { identify } from "./analytics";
 
@@ -125,6 +125,9 @@ const AUTH_ERRORS: [RegExp, string][] = [
   [/CC_INVALID: score/i, "Enter a score between 0 and the maximum."],
   [/CC_NO_MEETING/i, "Add the group's Zoom link first."],
   [/CC_INVALID: zoom link/i, "Paste a Zoom meeting link (it starts with https:// and is on zoom.us)."],
+  [/CC_INVALID: assistant courses/i, "Write your courses and prices first, so the assistant has something to answer from."],
+  [/CC_INVALID: phone number id/i, "Enter the phone number ID from Meta (digits only)."],
+  [/number already connected/i, "This number is already connected to another center."],
   [/CC_FORBIDDEN|row-level security|permission denied/i, "Your role doesn't allow this change. Your screen has been refreshed."],
   [/CC_INVALID/i, "The server refused this change because some details aren't valid. Your screen has been refreshed."],
 ];
@@ -520,6 +523,71 @@ export async function reviewSubscription(id: string, approve: boolean, note: str
 export async function setPlan(centerId: string, plan: PlanId, paidUntil: string | null): Promise<string | null> {
   const { error } = await client().rpc("cc_set_plan", { p_center: centerId, p_plan: plan, p_paid_until: paidUntil });
   return error ? describeError(error) : null;
+}
+
+// ---------------------------------------------------------------- WhatsApp assistant
+
+/** Chats, bookings and settings; null when this center has no assistant (or this role doesn't see it). */
+export async function waState(): Promise<WaState | null> {
+  const { data, error } = await client().rpc("cc_wa_state");
+  if (error) throw error;
+  return data as WaState | null;
+}
+
+export async function waChat(id: string): Promise<WaMessage[]> {
+  const { data, error } = await client().rpc("cc_wa_chat", { p_chat: id });
+  if (error) throw error;
+  return data as WaMessage[];
+}
+
+/** Run one of the cc_wa_* changes; returns an error key or null. */
+export async function waDo(fn: "cc_wa_set_mode" | "cc_wa_lead_done" | "cc_wa_save" | "cc_wa_delete_chat" | "cc_wa_connect", args: Record<string, unknown>): Promise<string | null> {
+  const { error } = await client().rpc(fn, args);
+  return error ? describeError(error) : null;
+}
+export const waSave = (p: { info: WaInfo; enabled: boolean; alertPhone: string }) => waDo("cc_wa_save", { p });
+
+/** Call the whatsapp function: sending and files need the center's WhatsApp key, which only it has. */
+async function waCall(action: "send" | "media" | "check", body: unknown): Promise<Response> {
+  const { data } = await client().auth.getSession();
+  return fetch(`${URL_}/functions/v1/whatsapp/${action}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", apikey: KEY, authorization: `Bearer ${data.session?.access_token ?? ""}` },
+    body: JSON.stringify(body),
+  });
+}
+async function waError(r: Response): Promise<string> {
+  const j = await r.json().catch(() => null) as { error?: string } | null;
+  return j?.error ?? "Something went wrong. Please try again.";
+}
+
+export async function waSend(chat: string, text: string): Promise<string | null> {
+  try {
+    const r = await waCall("send", { chat, text });
+    return r.ok ? null : await waError(r);
+  } catch (e) { return describeError(e); }
+}
+
+/** A photo, voice note or file, as a data: address the page may show. */
+export async function waMedia(message: number): Promise<{ url: string } | { error: string }> {
+  try {
+    const r = await waCall("media", { message });
+    if (!r.ok) return { error: await waError(r) };
+    const blob = await r.blob();
+    return await new Promise((ok, no) => {
+      const f = new FileReader();
+      f.onload = () => ok({ url: String(f.result) });
+      f.onerror = () => no(f.error);
+      f.readAsDataURL(blob);
+    });
+  } catch (e) { return { error: describeError(e) }; }
+}
+
+export async function waCheck(phoneId: string, accountId: string, pin: string): Promise<WaCheck[] | string> {
+  try {
+    const r = await waCall("check", { phoneId, accountId, pin });
+    return r.ok ? ((await r.json()) as { checks: WaCheck[] }).checks : await waError(r);
+  } catch (e) { return describeError(e); }
 }
 
 // ---------------------------------------------------------------- saving

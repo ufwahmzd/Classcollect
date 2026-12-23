@@ -60,3 +60,14 @@ Read this first in every session. Keep it up to date when something here changes
   instructors their phone, through `cc_update_me` (live). Email and student or
   instructor names stay with the center. Password change uses Supabase
   `updateUser`; not yet tried with a real account.
+- **WhatsApp assistant (Dec 2026):** students write to a center's WhatsApp number,
+  Claude answers from what the center wrote, and staff take over on `#/whatsapp`.
+  Code: `supabase/functions/whatsapp/` (Deno; Meta webhook, replies, media, admin
+  check), the last section of `schema.sql` (`wa_*` tables, `cc_wa_*` functions),
+  `src/lib/whatsapp.ts`, `src/pages/WhatsApp.tsx` and a dialog in `Platform.tsx`.
+  Setup steps for the owner: `docs/whatsapp.md`. Keys live only in Supabase's
+  function secrets. A change to the function goes live only with
+  `npx supabase functions deploy whatsapp --use-api`, not with the GitHub deploy:
+  ask first, like the database. A conversation is one person over 24 hours; the
+  monthly limit is per center. Since October 2026 Meta charges for replies after
+  the first 1,000 a month per number.

@@ -22,6 +22,8 @@ function securityHeaders(env: Record<string, string>): Plugin {
     // Inline style attributes are used for chart bars and progress widths.
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
+    // Voice notes and videos in WhatsApp chats.
+    "media-src 'self' data:",
     "font-src 'self'",
     `connect-src 'self'${supabase ? ` ${supabase} ${supabase.replace(/^https:/, "wss:")}` : ""}${posthog.map((h) => " " + h).join("")}`,
     `frame-src ${captcha || "'none'"}`,
