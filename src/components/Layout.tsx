@@ -7,8 +7,6 @@ import {
   GraduationCap, CalendarRange, Settings, LogOut, Menu, X, Languages, Moon, Sun, Loader2, CloudCheck, ShieldCheck, WifiOff, Library, Search, MessageCircle, Bot, type LucideIcon,
 } from "lucide-react";
 import { useDb, useUser, signOut, useAppState, dismissSyncError, usePlatform } from "../lib/store";
-import { effectivePlan } from "../lib/logic";
-import { PLAN_NAME } from "./Subscription";
 import { useI18n } from "../lib/i18n";
 import { Logo } from "./Logo";
 import { canSee } from "../lib/roles";
@@ -261,7 +259,6 @@ export function Layout() {
     const fmt = { money: String, date: String, time: String, t: (s: string) => s };
     return paymentReminders(db, 0, fmt).overdue.filter((i) => !i.last || i.last.at.slice(0, 10) !== day).length;
   }, [db]);
-  const pendingSubs = platform?.requests.filter((r) => r.status === "pending").length ?? 0;
 
   const groups: NavGroup[] = NAV.map((g) => ({
     section: g.section,
@@ -273,7 +270,7 @@ export function Layout() {
         : i.to === "/reminders" ? countBadge(toRemind, t("Overdue to remind"), true) : undefined,
     })),
   }));
-  if (platform) groups.push({ section: "ClassCollect", items: [{ to: "/platform", label: "ClassCollect admin", icon: ShieldCheck, badge: countBadge(pendingSubs, "", true) }] });
+  if (platform) groups.push({ section: "ClassCollect", items: [{ to: "/platform", label: "ClassCollect admin", icon: ShieldCheck }] });
 
   return (
     <Shell title={db.center.name} subtitle="ClassCollect" groups={groups}
@@ -284,12 +281,6 @@ export function Layout() {
         ...db.courses.filter((c) => c.name.toLowerCase().includes(q)).slice(0, 4)
           .map((c) => ({ id: "c:" + c.id, label: c.name, sub: t("{n} groups", { n: db.groups.filter((g) => g.courseId === c.id).length }), to: `/courses/${c.id}`, icon: BookOpen, group: "Courses" })),
       ]}
-      person={me && { name: me.name, sub: t(me.role.charAt(0).toUpperCase() + me.role.slice(1)) }}
-      footer={(me?.role === "owner" || me?.role === "admin") && (
-        <NavLink to="/settings?tab=subscription" className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[.04] px-4 py-3 text-sm hover:bg-white/[.08]">
-          <span className="text-slate-400">{t("Current plan")}</span>
-          <span className="font-semibold text-white">{t(PLAN_NAME[effectivePlan(db.center)])}</span>
-        </NavLink>
-      )} />
+      person={me && { name: me.name, sub: t(me.role.charAt(0).toUpperCase() + me.role.slice(1)) }} />
   );
 }

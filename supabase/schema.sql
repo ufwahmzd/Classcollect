@@ -11,9 +11,7 @@
 --                each, as JSON in `data`. `collection` says what kind it is.
 --   memberships  links a signed-in user (auth.users) to one center, as a staff
 --                member, a student or an instructor.
---   subscription_requests  a center's InstaPay payments to ClassCollect for a
---                plan; platform_admins (who runs ClassCollect) approve them.
---   platform     ClassCollect's own settings: where centers send that money.
+--   platform_admins  the people who run ClassCollect.
 --   wa_*         the WhatsApp assistant: chats, bookings and settings (last section).
 --   storage      course files live in the private "course-files" bucket:
 --                <center>/m/<material>/<file>            material from the instructor
@@ -89,52 +87,12 @@ create table if not exists public.memberships (
 alter table public.memberships drop constraint if exists memberships_kind_check;
 alter table public.memberships add constraint memberships_kind_check check (kind in ('staff', 'student', 'instructor'));
 
--- Subscriptions. Centers pay ClassCollect for a plan by InstaPay, the same
--- way students pay their center: the owner sends the money and reports the
--- transaction reference, and a ClassCollect admin approves it once it has
--- arrived. Nobody reads these tables directly; the cc_billing / cc_platform
--- functions below are the only way in.
-
 -- The people who run ClassCollect itself. Add one from the SQL Editor:
 --   insert into public.platform_admins (email) values ('you@example.com');
 -- They sign up (or in) with that email and get the ClassCollect admin page.
 create table if not exists public.platform_admins (
   email text primary key check (email = lower(trim(email)) and length(email) <= 254)
 );
-
--- ClassCollect's own settings, one row: the InstaPay account centers pay into.
-create table if not exists public.platform (
-  id int primary key default 1 check (id = 1),
-  data jsonb not null default '{}'
-);
-insert into public.platform (id, data)
-  values (1, '{"instapay":{"enabled":false,"address":"","accountName":"","phone":"","link":""}}')
-  on conflict (id) do nothing;
-
-create table if not exists public.subscription_requests (
-  id text primary key,
-  center_id uuid not null references public.centers (id) on delete cascade,
-  plan text not null check (plan in ('starter', 'growth', 'pro')),
-  months int not null check (months in (1, 3, 6, 12)),
-  amount numeric not null check (amount > 0),
-  reference text not null check (reference ~ '^[A-Z0-9-]{4,40}$'),
-  sender_name text not null default '' check (length(sender_name) <= 100),
-  paid_at date not null,
-  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
-  note text check (length(note) <= 300),
-  -- The days this payment covers, set when it's approved.
-  period_from date,
-  period_to date,
-  created_at timestamptz not null default now(),
-  reviewed_at timestamptz
-);
-alter table public.subscription_requests drop constraint if exists subscription_requests_plan_check;
-alter table public.subscription_requests add constraint subscription_requests_plan_check check (plan in ('starter', 'growth', 'pro'));
--- One InstaPay transaction can only pay for one subscription.
-create unique index if not exists subscription_requests_ref_idx
-  on public.subscription_requests (upper(reference)) where status <> 'rejected';
-create index if not exists subscription_requests_center_idx
-  on public.subscription_requests (center_id, created_at desc);
 
 -- ---------------------------------------------------------------- older versions
 -- Version 1 let students read the tables directly; they now use cc_portal().
@@ -146,6 +104,22 @@ drop function if exists public.cc_portal_instructors();
 drop function if exists public.cc_student_groups();
 drop function if exists public.cc_student_center();
 drop function if exists public.cc_student_id();
+
+-- Centers used to pay ClassCollect for a plan (Free, Starter, Growth, Pro),
+-- which also limited their active students. That was removed in December 2026.
+drop function if exists public.cc_billing();
+drop function if exists public.cc_request_subscription(text, int, text, text, date);
+drop function if exists public.cc_review_subscription(text, boolean, text);
+drop function if exists public.cc_set_plan(uuid, text, date);
+drop function if exists public.cc_platform_save(jsonb);
+drop function if exists public.cc_my_plan();
+drop function if exists public.cc_center_plan(uuid);
+drop function if exists public.cc_effective_plan(jsonb);
+drop function if exists public.cc_plan_limit(text);
+drop function if exists public.cc_plan_price(text);
+drop function if exists public.cc_sub_json(public.subscription_requests);
+drop table if exists public.subscription_requests;
+drop table if exists public.platform;
 
 -- ---------------------------------------------------------------- helpers
 -- SECURITY DEFINER so the access rules can look up the caller's membership
@@ -166,8 +140,8 @@ $$;
 
 -- What each role may change. Everyone on the staff can read everything in
 -- their center.
---   owner         everything, including the subscription plan and owners
---   admin         everything except the plan and owner accounts
+--   owner         everything, including owner accounts
+--   admin         everything except owner accounts
 --   accountant    payments, installments, expenses, instructor payouts
 --   receptionist  students, enrollments, attendance; can record (not edit or
 --                 delete) payments and the installments of a new enrollment
@@ -236,35 +210,7 @@ language sql immutable set search_path = '' as $$
       and public.cc_text(x, 'type', 120) and public.cc_num(x, 'size') between 0 and 52428800), false))
 $$;
 
--- Plans. The same numbers are in PLANS in src/lib/logic.ts.
-create or replace function public.cc_plan_price(p text) returns numeric
-language sql immutable set search_path = '' as $$
-  select case p when 'starter' then 299 when 'growth' then 499 when 'pro' then 999 else 0 end::numeric
-$$;
-
-create or replace function public.cc_plan_limit(p text) returns int
-language sql immutable set search_path = '' as $$
-  select case p when 'starter' then 150 when 'growth' then 1000 when 'pro' then 5000 else 25 end
-$$;
-
--- The plan a center is on today: a paid plan only counts up to and including
--- its paidUntil date; after that the center is back on Free.
-create or replace function public.cc_effective_plan(d jsonb) returns text
-language sql stable set search_path = '' as $$
-  select case when d ->> 'plan' in ('starter', 'growth', 'pro') and public.cc_is_date(d ->> 'paidUntil')
-              and (d ->> 'paidUntil')::date >= current_date
-         then d ->> 'plan' else 'free' end
-$$;
-
--- The plan of the signed-in staff member's own center (used by the record checks).
-drop function if exists public.cc_center_plan(uuid);
-create or replace function public.cc_my_plan() returns text
-language sql stable security definer set search_path = '' as $$
-  select coalesce((select public.cc_effective_plan(c.data) from public.centers c where c.id = public.cc_staff_center()), 'free')
-$$;
-
--- InstaPay account details, for a center (students pay it) or for
--- ClassCollect (centers pay it).
+-- A center's InstaPay account details (students pay it).
 create or replace function public.cc_instapay_ok(x jsonb) returns boolean
 language sql immutable set search_path = '' as $$
   select coalesce((jsonb_typeof(x) = 'object' and jsonb_typeof(x -> 'enabled') = 'boolean'
@@ -341,13 +287,6 @@ begin
     end if;
     if by_user and d ->> 'portal' = 'invited' and (d ->> 'email') = '' then
       raise exception 'CC_INVALID: an invited student needs an email';
-    end if;
-    -- Each plan has a limit on active students.
-    if by_user and d ->> 'status' = 'active' and coalesce(prev ->> 'status', '') <> 'active'
-       and (select count(*) from public.records r where r.center_id = new.center_id and r.collection = 'students'
-            and r.id <> new.id and r.data ->> 'status' = 'active')
-           >= public.cc_plan_limit(public.cc_my_plan()) then
-      raise exception 'CC_LIMIT: active student limit reached';
     end if;
     new.data := d - 'portalPassword';
 
@@ -691,9 +630,8 @@ drop trigger if exists cc_records_revoke on public.records;
 create trigger cc_records_revoke after update or delete on public.records
   for each row execute function public.cc_records_revoke();
 
--- Center settings: only owners and admins edit them, the plan only changes
--- when ClassCollect approves a subscription payment, and the receipt counter
--- only ever goes up (so numbers are never reused).
+-- Center settings: only owners and admins edit them, and the receipt counter only
+-- ever goes up (so numbers are never reused).
 create or replace function public.cc_centers_check() returns trigger
 language plpgsql set search_path = '' as $$
 declare
@@ -702,7 +640,6 @@ declare
 begin
   if not coalesce((public.cc_text(d, 'name', 200) and length(trim(d ->> 'name')) > 0
       and public.cc_text(d, 'address', 500) and public.cc_text(d, 'phone', 40)
-      and d ->> 'plan' in ('free', 'starter', 'growth', 'pro')
       and d ->> 'defaultLang' in ('en', 'ar')
       and public.cc_text(d, 'receiptFooter', 500)
       and jsonb_typeof(d -> 'nextReceiptNo') = 'number'), false) then
@@ -710,9 +647,6 @@ begin
   end if;
   if d ? 'instapay' and not public.cc_instapay_ok(d -> 'instapay') then
     raise exception 'CC_INVALID: InstaPay settings';
-  end if;
-  if d ? 'paidUntil' and not public.cc_is_date(d ->> 'paidUntil') then
-    raise exception 'CC_INVALID: center settings';
   end if;
   if d ? 'materialsAccess' and coalesce(d ->> 'materialsAccess' not in ('paid', 'paid-up'), true) then
     raise exception 'CC_INVALID: material access setting';
@@ -736,12 +670,6 @@ begin
       d := jsonb_set(d, '{nextReceiptNo}', old.data -> 'nextReceiptNo');
       new.data := d;
     end if;
-    -- The plan and the date it's paid until come from approved subscription
-    -- payments (cc_review_subscription), never from the center's own screens.
-    -- A screen opened before an approval sends the old values: keep the new ones.
-    d := (d - 'plan' - 'paidUntil') || jsonb_build_object('plan', old.data -> 'plan')
-      || case when old.data ? 'paidUntil' then jsonb_build_object('paidUntil', old.data -> 'paidUntil') else '{}'::jsonb end;
-    new.data := d;
     if role not in ('owner', 'admin') and (d - 'nextReceiptNo') <> (old.data - 'nextReceiptNo') then
       raise exception 'CC_FORBIDDEN: only owners and admins can change center settings';
     end if;
@@ -752,6 +680,8 @@ end $$;
 drop trigger if exists cc_centers_check on public.centers;
 create trigger cc_centers_check before update on public.centers
   for each row execute function public.cc_centers_check();
+-- Older centers still carry the plan they were on.
+update public.centers set data = data - 'plan' - 'paidUntil' where data ?| array['plan', 'paidUntil'];
 
 -- Sign-up is open to someone creating a new center (they send center_name
 -- with the sign-up), someone a center invited (their email is on an invited
@@ -814,7 +744,7 @@ begin
     if coalesce(u.raw_user_meta_data ->> 'center_name', '') <> '' then
       insert into public.centers (data) values (jsonb_build_object(
         'name', left(u.raw_user_meta_data ->> 'center_name', 200),
-        'address', '', 'phone', '', 'plan', 'free',
+        'address', '', 'phone', '',
         'defaultLang', case when u.raw_user_meta_data ->> 'lang' = 'ar' then 'ar' else 'en' end,
         'receiptFooter', 'Thank you for learning with us.',
         'nextReceiptNo', 1)) returning id into cid;
@@ -983,89 +913,17 @@ begin
   return rid;
 end $$;
 
--- ---------------------------------------------------------------- subscriptions
+-- ---------------------------------------------------------------- ClassCollect admin
 
-create or replace function public.cc_sub_json(s public.subscription_requests) returns jsonb
-language sql stable set search_path = '' as $$
-  select jsonb_strip_nulls(jsonb_build_object(
-    'id', s.id, 'centerId', s.center_id, 'plan', s.plan, 'months', s.months, 'amount', s.amount,
-    'reference', s.reference, 'senderName', s.sender_name, 'paidAt', to_char(s.paid_at, 'YYYY-MM-DD'),
-    'status', s.status, 'note', s.note,
-    'periodFrom', to_char(s.period_from, 'YYYY-MM-DD'), 'periodTo', to_char(s.period_to, 'YYYY-MM-DD'),
-    'createdAt', to_char(s.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
-    'reviewedAt', to_char(s.reviewed_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')))
-$$;
-
--- For a center's owners and admins: where to pay ClassCollect, and the
--- center's subscription payments so far.
-create or replace function public.cc_billing() returns jsonb
-language plpgsql stable security definer set search_path = '' as $$
-declare
-  cid uuid := public.cc_staff_center();
-begin
-  if cid is null or coalesce(public.cc_role(), '') not in ('owner', 'admin') then return null; end if;
-  return jsonb_build_object(
-    'instapay', (select case when p.data -> 'instapay' ->> 'enabled' = 'true' then p.data -> 'instapay' end
-                 from public.platform p where p.id = 1),
-    'requests', (select coalesce(jsonb_agg(public.cc_sub_json(s) order by s.created_at desc), '[]')
-                 from public.subscription_requests s where s.center_id = cid));
-end $$;
-
--- An owner reports an InstaPay transfer to ClassCollect for a plan. The
--- amount is worked out here from the plan's price, not sent by the app.
-create or replace function public.cc_request_subscription(
-  p_plan text, p_months int, p_reference text, p_sender text, p_paid_at date)
-returns text
-language plpgsql security definer set search_path = '' as $$
-declare
-  cid uuid := public.cc_staff_center();
-  ref text := upper(regexp_replace(coalesce(p_reference, ''), '\s', '', 'g'));
-  rid text;
-begin
-  if cid is null or coalesce(public.cc_role(), '') <> 'owner' then
-    raise exception 'CC_FORBIDDEN: only an owner can pay for the subscription';
-  end if;
-  if not exists (select 1 from public.platform p where p.id = 1 and p.data -> 'instapay' ->> 'enabled' = 'true') then
-    raise exception 'CC_INVALID: subscription payments are not available';
-  end if;
-  if p_plan is null or p_plan not in ('starter', 'growth', 'pro') or p_months is null or p_months not in (1, 3, 6, 12) then
-    raise exception 'CC_INVALID: plan';
-  end if;
-  if ref !~ '^[A-Z0-9-]{4,40}$' then raise exception 'CC_INVALID: reference'; end if;
-  if p_paid_at is null or p_paid_at > current_date + 1 or p_paid_at < current_date - 60 then
-    raise exception 'CC_INVALID: date';
-  end if;
-  -- Lock the center so two reports at once can't both get through.
-  perform 1 from public.centers c where c.id = cid for update;
-  if exists (select 1 from public.subscription_requests s where s.center_id = cid and s.status = 'pending') then
-    raise exception 'CC_INVALID: a subscription payment is already waiting';
-  end if;
-  if exists (select 1 from public.subscription_requests s where upper(s.reference) = ref and s.status <> 'rejected') then
-    raise exception 'CC_INVALID: reference already used';
-  end if;
-  if (select count(*) from public.records r where r.center_id = cid and r.collection = 'students'
-      and r.data ->> 'status' = 'active') > public.cc_plan_limit(p_plan) then
-    raise exception 'CC_INVALID: too many active students for this plan';
-  end if;
-
-  rid := 'spr_' || substr(md5(gen_random_uuid()::text), 1, 12);
-  insert into public.subscription_requests (id, center_id, plan, months, amount, reference, sender_name, paid_at)
-  values (rid, cid, p_plan, p_months, public.cc_plan_price(p_plan) * p_months, ref,
-          left(trim(coalesce(p_sender, '')), 100), p_paid_at);
-  return rid;
-end $$;
-
--- Everything a ClassCollect admin sees: the payment settings, every center
--- with its plan, and every subscription payment.
+-- Everything a ClassCollect admin sees: every center, how many active
+-- students it has and its WhatsApp number.
 create or replace function public.cc_platform() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 begin
   if not public.cc_is_admin() then raise exception 'CC_FORBIDDEN: ClassCollect admins only'; end if;
   return jsonb_build_object(
-    'settings', (select p.data from public.platform p where p.id = 1),
     'centers', (select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
         'id', c.id, 'name', c.data -> 'name', 'phone', c.data -> 'phone',
-        'plan', c.data -> 'plan', 'paidUntil', c.data -> 'paidUntil',
         'createdAt', to_char(c.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
         'whatsapp', public.cc_wa_admin_json(c.id),
         'activeStudents', (select count(*) from public.records r where r.center_id = c.id
@@ -1073,73 +931,7 @@ begin
         'owners', (select coalesce(jsonb_agg(jsonb_build_object('name', r.data -> 'name', 'email', r.data -> 'email')), '[]')
                    from public.records r where r.center_id = c.id and r.collection = 'staff'
                      and r.data ->> 'role' = 'owner' and r.data ->> 'status' = 'active')))
-        order by c.created_at desc), '[]') from public.centers c),
-    'requests', (select coalesce(jsonb_agg(public.cc_sub_json(s) || jsonb_build_object('centerName', c.data -> 'name')
-                   order by s.created_at desc), '[]')
-                 from public.subscription_requests s join public.centers c on c.id = s.center_id));
-end $$;
-
--- A ClassCollect admin sets the InstaPay account centers pay into.
-create or replace function public.cc_platform_save(p_instapay jsonb) returns void
-language plpgsql security definer set search_path = '' as $$
-begin
-  if not public.cc_is_admin() then raise exception 'CC_FORBIDDEN: ClassCollect admins only'; end if;
-  if not public.cc_instapay_ok(p_instapay) then raise exception 'CC_INVALID: InstaPay settings'; end if;
-  update public.platform set data = jsonb_set(data, '{instapay}', jsonb_build_object(
-    'enabled', p_instapay -> 'enabled', 'address', trim(p_instapay ->> 'address'),
-    'accountName', trim(p_instapay ->> 'accountName'), 'phone', trim(p_instapay ->> 'phone'),
-    'link', trim(p_instapay ->> 'link'))) where id = 1;
-end $$;
-
--- A ClassCollect admin approves (the money arrived) or rejects a center's
--- subscription payment. Approving extends the plan: a renewal of the plan the
--- center is on starts the day after it runs out; anything else starts today.
-create or replace function public.cc_review_subscription(p_id text, p_approve boolean, p_note text)
-returns void
-language plpgsql security definer set search_path = '' as $$
-declare
-  s public.subscription_requests;
-  d jsonb;
-  start_ date;
-  stop_ date;
-begin
-  if not public.cc_is_admin() then raise exception 'CC_FORBIDDEN: ClassCollect admins only'; end if;
-  select * into s from public.subscription_requests where id = p_id for update;
-  if not found then raise exception 'CC_INVALID: subscription payment'; end if;
-  if s.status <> 'pending' then raise exception 'CC_INVALID: already reviewed'; end if;
-  if not coalesce(p_approve, false) then
-    update public.subscription_requests set status = 'rejected', reviewed_at = now(),
-      note = nullif(left(trim(coalesce(p_note, '')), 300), '') where id = p_id;
-    return;
-  end if;
-  select c.data into d from public.centers c where c.id = s.center_id for update;
-  if public.cc_effective_plan(d) = s.plan then
-    start_ := (d ->> 'paidUntil')::date + 1;
-  else
-    start_ := current_date;
-  end if;
-  stop_ := (start_ + make_interval(months => s.months))::date - 1;
-  update public.centers set data = data || jsonb_build_object('plan', s.plan, 'paidUntil', to_char(stop_, 'YYYY-MM-DD'))
-    where id = s.center_id;
-  update public.subscription_requests set status = 'approved', reviewed_at = now(), note = null,
-    period_from = start_, period_to = stop_ where id = p_id;
-end $$;
-
--- A ClassCollect admin sets a center's plan by hand (a free trial, a
--- correction). Free has no end date; a paid plan needs one.
-create or replace function public.cc_set_plan(p_center uuid, p_plan text, p_paid_until date) returns void
-language plpgsql security definer set search_path = '' as $$
-begin
-  if not public.cc_is_admin() then raise exception 'CC_FORBIDDEN: ClassCollect admins only'; end if;
-  if p_plan is null or p_plan not in ('free', 'starter', 'growth', 'pro') then raise exception 'CC_INVALID: plan'; end if;
-  if p_plan <> 'free' and (p_paid_until is null or p_paid_until > current_date + 3660) then
-    raise exception 'CC_INVALID: date';
-  end if;
-  update public.centers set data = case when p_plan = 'free'
-      then (data - 'paidUntil') || '{"plan":"free"}'::jsonb
-      else data || jsonb_build_object('plan', p_plan, 'paidUntil', to_char(p_paid_until, 'YYYY-MM-DD')) end
-    where id = p_center;
-  if not found then raise exception 'CC_INVALID: center'; end if;
+        order by c.created_at desc), '[]') from public.centers c));
 end $$;
 
 -- ---------------------------------------------------------------- course material
@@ -1413,23 +1205,10 @@ grant execute on function public.cc_delete_material(text) to authenticated;
 grant execute on function public.cc_grade_submission(text, numeric, text) to authenticated;
 grant execute on function public.cc_submit_assignment(text, jsonb, text) to authenticated;
 revoke all on function public.cc_is_admin() from public, anon;
-revoke all on function public.cc_billing() from public, anon;
-revoke all on function public.cc_request_subscription(text, int, text, text, date) from public, anon;
 revoke all on function public.cc_platform() from public, anon;
-revoke all on function public.cc_platform_save(jsonb) from public, anon;
-revoke all on function public.cc_review_subscription(text, boolean, text) from public, anon;
-revoke all on function public.cc_set_plan(uuid, text, date) from public, anon;
 grant execute on function public.cc_is_admin() to authenticated;
-grant execute on function public.cc_billing() to authenticated;
-grant execute on function public.cc_request_subscription(text, int, text, text, date) to authenticated;
 grant execute on function public.cc_platform() to authenticated;
-grant execute on function public.cc_platform_save(jsonb) to authenticated;
-grant execute on function public.cc_review_subscription(text, boolean, text) to authenticated;
-grant execute on function public.cc_set_plan(uuid, text, date) to authenticated;
 -- Helpers: not callable through the API.
-revoke all on function public.cc_my_plan() from public, anon;
-grant execute on function public.cc_my_plan() to authenticated;
-revoke all on function public.cc_sub_json(public.subscription_requests) from public, anon, authenticated;
 revoke all on function public.cc_material_open(uuid, text, jsonb) from public, anon, authenticated;
 revoke all on function public.cc_me_instructor() from public, anon, authenticated;
 revoke all on function public.cc_teacher_groups(uuid, text) from public, anon, authenticated;
@@ -1442,10 +1221,8 @@ alter table public.centers enable row level security;
 alter table public.records enable row level security;
 alter table public.memberships enable row level security;
 alter table public.platform_admins enable row level security;
-alter table public.platform enable row level security;
-alter table public.subscription_requests enable row level security;
 -- No policies and no grants: only the functions above can use these.
-revoke all on public.platform_admins, public.platform, public.subscription_requests from public, anon, authenticated;
+revoke all on public.platform_admins from public, anon, authenticated;
 
 revoke all on public.centers, public.records, public.memberships from anon;
 revoke insert, delete, truncate, references, trigger on public.centers from authenticated;

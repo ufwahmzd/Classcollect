@@ -7,14 +7,14 @@
 
 import { useSyncExternalStore } from "react";
 import { produce, setAutoFreeze } from "immer";
-import type { AttendanceMark, Billing, CheckInResult, Db, FileRef, InstaPaySettings, Material, PaidPlan, PlanId, Platform, PlatformCenter, QrState, LiveClass, LiveJoin, ReportSummary, Session, Spot, Submission, SubscriptionRequest, User } from "./types";
+import type { AttendanceMark, CheckInResult, Db, FileRef, Material, Platform, PlatformCenter, QrState, LiveClass, LiveJoin, ReportSummary, Session, Spot, Submission, User } from "./types";
 import { DB_VERSION, DEMO_ZOOM, demoMaterials, demoTeaching, emptyDb, seedDb } from "./seed";
 import { demoFiles, downloadBlob, fileProblem, fileType, safeName, toRef } from "./files";
-import { addDays, addMonths, today } from "./dates";
+import { today } from "./dates";
 import { hashPassword } from "./hash";
 import * as cloud from "./cloud";
 import { canWrite, roleOf } from "./roles";
-import { activeStudents, materialAccess, cleanReference, instructorGroups, newId, paidForEnrollment, pendingInstaPay, PLANS, round2, studentLimit, subscriptionPeriod } from "./logic";
+import { activeStudents, materialAccess, cleanReference, instructorGroups, newId, paidForEnrollment, pendingInstaPay, round2 } from "./logic";
 import { byId } from "./lookup";
 
 // Screens never edit the store's data in place; skip the cost of freezing it.
@@ -55,8 +55,6 @@ interface State {
   syncError: string | null;
   /** A message for the sign-in page, e.g. after opening an email link. */
   notice: cloud.InitResult["notice"];
-  /** Paying ClassCollect for a plan: owners and admins of a center only. */
-  billing: Billing | null;
   /** The ClassCollect admin page: only for people who run ClassCollect. */
   platform: Platform | null;
 }
@@ -116,8 +114,6 @@ function migrate(d: Db): Db {
   if (!d.groups.some((g) => "meetingUrl" in g)) for (const g of d.groups) if (g.id in DEMO_ZOOM) g.meetingUrl = DEMO_ZOOM[g.id];
   // WhatsApp reminders arrived later still.
   if (!d.reminders) d.reminders = [];
-  // Paid plans got an end date when subscriptions arrived.
-  if (d.center.plan !== "free" && !d.center.paidUntil) d.center.paidUntil = addDays(today(), 12);
   for (const s of d.students) {
     if (s.id === "stu_dina" && !s.portalPassword) s.portalPassword = hashPassword("Demo@Student2026");
     if (s.portal === "active" && !s.portalPassword) s.portal = "invited";
@@ -142,28 +138,10 @@ function savedDemoUser(): User | null {
 }
 
 // ---------------------------------------------------------------- demo ClassCollect account
-// In the demo, the ClassCollect side (its InstaPay account and the academy's
-// subscription payments) is kept in this browser too.
+// In the demo, what a ClassCollect admin sets up is kept in this browser too.
 
 interface DemoPlatform {
-  instapay: InstaPaySettings;
-  requests: SubscriptionRequest[];
   whatsapp?: PlatformCenter["whatsapp"];
-}
-
-function freshDemoPlatform(): DemoPlatform {
-  const T = today();
-  const to = addDays(T, 12);
-  const from = addMonths(addDays(to, 1), -1);
-  return {
-    instapay: { enabled: true, address: "classcollect.demo@instapay", accountName: "ClassCollect (demo)", phone: "", link: "" },
-    requests: [{
-      id: "spr_demo1", centerId: DEMO_CENTER, plan: "starter", months: 1, amount: PLANS.starter.price,
-      reference: "IPN-DEMO-58120", senderName: "Nile Bridge Training", paidAt: addDays(from, -1),
-      createdAt: `${addDays(from, -1)}T09:12:00.000Z`, status: "approved", reviewedAt: `${addDays(from, -1)}T11:40:00.000Z`,
-      periodFrom: from, periodTo: to,
-    }],
-  };
 }
 
 function loadDemoPlatform(): DemoPlatform {
@@ -173,9 +151,7 @@ function loadDemoPlatform(): DemoPlatform {
   } catch {
     /* start again */
   }
-  const fresh = freshDemoPlatform();
-  saveDemoPlatform(fresh);
-  return fresh;
+  return {};
 }
 
 function saveDemoPlatform(p: DemoPlatform) {
@@ -186,25 +162,17 @@ function saveDemoPlatform(p: DemoPlatform) {
   }
 }
 
-const newestFirst = (a: SubscriptionRequest, b: SubscriptionRequest) => b.createdAt.localeCompare(a.createdAt);
-
-function demoViews(db: Db, user: User | null): Pick<State, "billing" | "platform"> {
+function demoViews(db: Db, user: User | null): Pick<State, "platform"> {
   const p = loadDemoPlatform();
-  const role = roleOf(db, user);
   return {
-    billing: role === "owner" || role === "admin"
-      ? { instapay: p.instapay.enabled ? p.instapay : undefined, requests: p.requests.filter((r) => r.centerId === DEMO_CENTER).sort(newestFirst) }
-      : null,
     platform: user?.kind === "platform"
       ? {
-          settings: { instapay: p.instapay },
           centers: [{
-            id: DEMO_CENTER, name: db.center.name, phone: db.center.phone, plan: db.center.plan, paidUntil: db.center.paidUntil,
+            id: DEMO_CENTER, name: db.center.name, phone: db.center.phone,
             createdAt: "2025-09-01T08:00:00.000Z", activeStudents: activeStudents(db),
             owners: db.staff.filter((s) => s.role === "owner" && s.status === "active").map((s) => ({ name: s.name, email: s.email })),
             whatsapp: p.whatsapp ?? { phoneId: "100000000000001", phone: "+20 100 000 0100", limit: 250, enabled: true, conversations: 34, costUsd: 1.92 },
           }],
-          requests: p.requests.map((r) => ({ ...r, centerName: db.center.name })).sort(newestFirst),
         }
       : null,
   };
@@ -222,7 +190,7 @@ let state: State = {
   offline: false,
   syncError: null,
   notice: null,
-  ...(demoUser ? demoViews(demoDb, demoUser) : { billing: null, platform: null }),
+  ...(demoUser ? demoViews(demoDb, demoUser) : { platform: null }),
 };
 
 // In the demo, another tab of the same browser (say, the instructor's QR on
@@ -254,9 +222,6 @@ export function useAppState(): State {
   return useSyncExternalStore(subscribe, () => state);
 }
 export const isCloudConfigured = cloud.enabled;
-export function useBilling(): Billing | null {
-  return useSyncExternalStore(subscribe, () => state.billing);
-}
 export function usePlatform(): Platform | null {
   return useSyncExternalStore(subscribe, () => state.platform);
 }
@@ -270,14 +235,6 @@ export function mutate(fn: (draft: Db) => void): boolean {
   // Only what fn changes is copied, so a big center's other records keep
   // their identity (cloud.diff and the lookups in lookup.ts rely on it).
   const draft = produce(prev, (d) => { fn(d as Db); });
-  // The plan's limit on active students (the database checks it too).
-  if (state.user?.kind === "staff") {
-    const after = activeStudents(draft);
-    if (after > activeStudents(prev) && after > studentLimit(draft)) {
-      set({ syncError: "You've reached your plan's limit of active students. Upgrade your plan in Settings → Subscription to add more." });
-      return false;
-    }
-  }
   if (state.mode === "cloud") {
     // Check the role before showing the change; the database checks again.
     const changes = cloud.diff(prev, draft);
@@ -310,8 +267,6 @@ function deniedBy(ch: cloud.Changes): string | null {
   if (ch.center) {
     const { nextReceiptNo: _a, ...before } = state.db.center;
     const { nextReceiptNo: _b, ...after } = ch.center;
-    // The plan only changes when ClassCollect approves a payment.
-    if (before.plan !== after.plan || before.paidUntil !== after.paidUntil) return "Your role doesn't allow this change.";
     if (JSON.stringify(before) !== JSON.stringify(after) && role !== "owner" && role !== "admin") return "Your role doesn't allow this change.";
   }
   return null;
@@ -321,7 +276,7 @@ export function resetDemo() {
   if (state.mode !== "demo") return;
   const fresh = seedDb();
   saveDemo(fresh);
-  saveDemoPlatform(freshDemoPlatform());
+  localStorage.removeItem(PLATFORM_KEY);
   demoFiles.clear();
   localStorage.removeItem("classcollect.demo.whatsapp"); // see whatsapp.ts
   set({ db: fresh, ...demoViews(fresh, state.user) });
@@ -415,14 +370,12 @@ async function reload(background = false, full = false): Promise<boolean> {
     mark = fresh.mark;
   }
   const user: User = access ? access.user : { kind: "platform" };
-  const role = roleOf(db, user);
-  const billing = role === "owner" || role === "admin" ? await cloud.billing() : null;
   const platform = admin ? await cloud.platform() : null;
   // Ignore the result if the user signed out meanwhile.
   if (state.mode !== "cloud") return false;
   if (background && (edits !== startedAt || state.saving > 0)) return false;
   syncMark = mark;
-  set({ db, user, billing, platform });
+  set({ db, user, platform });
   return true;
 }
 
@@ -430,7 +383,7 @@ async function endCloudSession(message: string | null) {
   syncMark = null;
   await cloud.signOut().catch(() => undefined);
   pending.length = 0;
-  set({ mode: null, db: emptyDb(), user: null, saving: 0, offline: false, syncError: message, billing: null, platform: null });
+  set({ mode: null, db: emptyDb(), user: null, saving: 0, offline: false, syncError: message, platform: null });
 }
 
 // Pick up changes made by colleagues (or by the center, for students) when
@@ -615,86 +568,10 @@ export function signOut() {
     return;
   }
   localStorage.removeItem(USER_KEY);
-  set({ mode: null, db: emptyDb(), user: null, billing: null, platform: null });
+  set({ mode: null, db: emptyDb(), user: null, platform: null });
 }
 
-// ---------------------------------------------------------------- subscriptions
-// A center pays ClassCollect for a plan by InstaPay; a ClassCollect admin
-// approves it. Errors are English keys for t(). The server repeats every check.
-
-const REFERENCE_HINT = "Enter the transaction reference from your InstaPay receipt (letters and numbers only).";
-
-/** An owner reports an InstaPay transfer to ClassCollect for a plan. */
-export async function requestSubscription(r: { plan: PaidPlan; months: number; reference: string; senderName: string; paidAt: string }): Promise<string | null> {
-  const ref = cleanReference(r.reference);
-  if (!/^[A-Z0-9-]{4,40}$/.test(ref)) return REFERENCE_HINT;
-  if (roleOf(state.db, state.user) !== "owner") return "Only an owner can pay for the subscription.";
-  if (activeStudents(state.db) > PLANS[r.plan].maxStudents) return "You have more active students than this plan allows.";
-  if (state.mode === "cloud") {
-    const err = await cloud.requestSubscription({ ...r, reference: ref });
-    if (!err) await reload().catch(() => undefined);
-    return err;
-  }
-  const p = loadDemoPlatform();
-  if (!p.instapay.enabled) return "Paying for a plan online isn't available yet. Please contact ClassCollect.";
-  if (p.requests.some((x) => x.centerId === DEMO_CENTER && x.status === "pending")) return "A subscription payment is already waiting for ClassCollect to confirm it.";
-  if (p.requests.some((x) => x.reference === ref && x.status !== "rejected")) return "This transaction reference was already submitted.";
-  p.requests.push({
-    id: newId("spr"), centerId: DEMO_CENTER, plan: r.plan, months: r.months, amount: PLANS[r.plan].price * r.months,
-    reference: ref, senderName: r.senderName.trim().slice(0, 100), paidAt: r.paidAt, createdAt: new Date().toISOString(), status: "pending",
-  });
-  saveDemoPlatform(p);
-  set(demoViews(state.db, state.user));
-  return null;
-}
-
-/** A ClassCollect admin approves (the money arrived) or rejects a payment. */
-export async function reviewSubscription(id: string, approve: boolean, note: string): Promise<string | null> {
-  if (!state.platform) return OOPS;
-  if (state.mode === "cloud") {
-    const err = await cloud.reviewSubscription(id, approve, note.trim());
-    await reload().catch(() => undefined);
-    return err;
-  }
-  const p = loadDemoPlatform();
-  const r = p.requests.find((x) => x.id === id);
-  if (!r || r.status !== "pending") {
-    set(demoViews(state.db, state.user));
-    return "This payment was already reviewed. Your screen has been refreshed.";
-  }
-  r.reviewedAt = new Date().toISOString();
-  if (approve) {
-    const period = subscriptionPeriod(state.db.center, r.plan, r.months);
-    mutate((d) => { d.center.plan = r.plan; d.center.paidUntil = period.to; });
-    Object.assign(r, { status: "approved", periodFrom: period.from, periodTo: period.to });
-    delete r.note;
-  } else {
-    r.status = "rejected";
-    const n = note.trim().slice(0, 300);
-    if (n) r.note = n;
-  }
-  saveDemoPlatform(p);
-  set(demoViews(state.db, state.user));
-  return null;
-}
-
-/** A ClassCollect admin sets a center's plan by hand (a free trial, a correction). */
-export async function setCenterPlan(centerId: string, plan: PlanId, paidUntil: string | null): Promise<string | null> {
-  if (!state.platform) return OOPS;
-  if (plan !== "free" && !paidUntil) return "Choose the date the plan is paid until.";
-  if (state.mode === "cloud") {
-    const err = await cloud.setPlan(centerId, plan, plan === "free" ? null : paidUntil);
-    await reload().catch(() => undefined);
-    return err;
-  }
-  mutate((d) => {
-    d.center.plan = plan;
-    if (plan === "free") delete d.center.paidUntil;
-    else d.center.paidUntil = paidUntil!;
-  });
-  set(demoViews(state.db, state.user));
-  return null;
-}
+// ---------------------------------------------------------------- ClassCollect admin
 
 /** A ClassCollect admin connects a center's WhatsApp number ("" disconnects it). */
 export async function connectWhatsApp(centerId: string, phoneId: string, phone: string, limit: number): Promise<string | null> {
@@ -707,24 +584,6 @@ export async function connectWhatsApp(centerId: string, phoneId: string, phone: 
   }
   const p = loadDemoPlatform();
   p.whatsapp = { phoneId: phoneId || undefined, phone, limit, enabled: true, conversations: 34, costUsd: 1.92 };
-  saveDemoPlatform(p);
-  set(demoViews(state.db, state.user));
-  return null;
-}
-
-/** A ClassCollect admin sets the InstaPay account centers pay into. */
-export async function savePlatformInstaPay(ip: InstaPaySettings): Promise<string | null> {
-  if (!state.platform) return OOPS;
-  const clean = { enabled: ip.enabled, address: ip.address.trim(), accountName: ip.accountName.trim(), phone: ip.phone.trim(), link: ip.link.trim() };
-  if (clean.enabled && !clean.address) return "Enter your InstaPay address to accept payments.";
-  if (clean.link && !clean.link.startsWith("https://ipn.eg/")) return "The payment link must start with https://ipn.eg/";
-  if (state.mode === "cloud") {
-    const err = await cloud.savePlatform(clean);
-    await reload().catch(() => undefined);
-    return err;
-  }
-  const p = loadDemoPlatform();
-  p.instapay = clean;
   saveDemoPlatform(p);
   set(demoViews(state.db, state.user));
   return null;

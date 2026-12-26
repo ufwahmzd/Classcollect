@@ -7,18 +7,17 @@ import { newId } from "../lib/logic";
 import { roleOf } from "../lib/roles";
 import type { Lang, Role } from "../lib/types";
 import { PageHeader, Tabs, Field, Badge, Modal, confirmDialog } from "../components/ui";
-import { SubscriptionTab } from "../components/Subscription";
 import { byId } from "../lib/lookup";
 import { DEFAULT_TEMPLATES, fillTemplate } from "../lib/reminders";
 import type { ReminderKind } from "../lib/types";
 import { DataTab } from "../components/DataTools";
 import { MyAccount } from "../components/Account";
 
-type Tab = "account" | "center" | "staff" | "subscription" | "reminders" | "data";
+type Tab = "account" | "center" | "staff" | "reminders" | "data";
 const ROLES: Role[] = ["owner", "admin", "accountant", "receptionist"];
 const ROLE_HELP: Record<Role, string> = {
-  owner: "Full access, including billing and staff",
-  admin: "Everything except billing",
+  owner: "Full access, including staff and owner accounts",
+  admin: "Everything except owner accounts",
   accountant: "Payments, installments, expenses and reports",
   receptionist: "Students, enrollments, attendance and recording payments",
 };
@@ -36,7 +35,7 @@ export default function SettingsPage() {
   const [params, setParams] = useSearchParams();
   const tabs: { key: Tab; label: string }[] = [
     ...(manager ? [
-      { key: "center" as const, label: t("Center") }, { key: "staff" as const, label: t("Staff & roles") }, { key: "subscription" as const, label: t("Subscription") },
+      { key: "center" as const, label: t("Center") }, { key: "staff" as const, label: t("Staff & roles") },
       { key: "reminders" as const, label: t("Reminders") }, { key: "data" as const, label: t("Import & backup") },
     ] : []),
     { key: "account", label: t("My account") },
@@ -45,14 +44,13 @@ export default function SettingsPage() {
   const tab = tabs.some((x) => x.key === asked) ? asked : tabs[0].key;
   return (
     <>
-      <PageHeader title={t("Settings")} subtitle={t(manager ? "Center details, staff and subscription" : "Your account and preferences")} />
+      <PageHeader title={t("Settings")} subtitle={t(manager ? "Center details and staff" : "Your account and preferences")} />
       <div className="card">
         <Tabs value={tab} onChange={(k) => setParams({ tab: k })} tabs={tabs} />
         <div className="p-5">
           {tab === "account" && <MyAccount />}
           {tab === "center" && <CenterSettings />}
           {tab === "staff" && <StaffSettings />}
-          {tab === "subscription" && <SubscriptionTab />}
           {tab === "reminders" && <ReminderSettings />}
           {tab === "data" && <DataTab />}
         </div>

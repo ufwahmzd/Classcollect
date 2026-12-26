@@ -39,7 +39,7 @@ export default function CreateCenter() {
   return (
     <AuthShell>
       <h1 className="text-3xl font-bold tracking-tight">{t("Create your center's account")}</h1>
-      <p className="mt-2 text-slate-500 dark:text-slate-400">{t("Start free with up to 25 students. You can invite your staff and students afterwards.")}</p>
+      <p className="mt-2 text-slate-500 dark:text-slate-400">{t("You can invite your staff and students afterwards.")}</p>
       <form onSubmit={submit} className="mt-8 space-y-5">
         <label className="block">
           <span className="label">{t("Center name")}<span className="text-red-500"> *</span></span>
