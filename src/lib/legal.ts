@@ -14,7 +14,7 @@ export const OPERATOR = {
   country: { en: "Arab Republic of Egypt", ar: "جمهورية مصر العربية" },
   address: "",
   registration: "", // e.g. commercial register or tax card number
-  updated: "2026-12-23",
+  updated: "2026-12-26",
 };
 
 export type LegalPage = "privacy" | "terms" | "refunds" | "cookies";
@@ -30,7 +30,7 @@ const en: Record<LegalPage, Doc> = {
     sections: [
       { h: "Who is responsible", p: [
         "Each training center decides what it records about its students, instructors and staff, and is responsible for that information. ClassCollect stores and processes it on the center's behalf and only to run the service.",
-        `For the accounts of center owners and for ClassCollect's own subscriptions, ClassCollect is responsible. You can reach us at ${E}.`,
+        `For the accounts of center owners, ClassCollect is responsible. You can reach us at ${E}.`,
       ] },
       { h: "What we keep", list: [
         "Accounts: name, email address and a password (stored only as a secure hash by our sign-in provider).",
@@ -91,12 +91,7 @@ const en: Record<LegalPage, Doc> = {
         "Don't try to reach other centers' data, get around the limits of your role, or disrupt the service.",
         "Don't use ClassCollect to send spam.",
       ] },
-      { h: "Plans and payment", list: [
-        "Free plan: up to 25 active students. Paid plans (Starter, Growth, Pro) allow more and are priced per month in Egyptian pounds, as shown in Settings → Subscription.",
-        "Plans are paid in advance by InstaPay for 1, 3, 6 or 12 months. A plan starts once we confirm the transfer and lasts until the date shown in the app.",
-        "If a plan isn't renewed, the center moves back to the Free plan. No data is deleted, but no more students can be added above the Free limit.",
-        "Refunds are covered by our refund policy.",
-      ] },
+      { h: "Price", p: ["ClassCollect doesn't charge training centers, and there is no limit on the number of students."] },
       { h: "Your data", p: ["Your center's data belongs to your center. You can download it at any time, and we only use it to provide the service, as described in our privacy policy."] },
       { h: "Availability and liability", p: [
         "We work to keep ClassCollect available and correct, but it is provided as it is, without a guarantee that it will always be uninterrupted or error-free. Keep regular backups (the app reminds you).",
@@ -109,15 +104,8 @@ const en: Record<LegalPage, Doc> = {
   },
   refunds: {
     title: "Refund policy",
-    intro: "This policy covers payments made to ClassCollect for a center's subscription plan.",
+    intro: "ClassCollect doesn't charge training centers, so there are no payments to ClassCollect to refund. This page explains refunds of course fees.",
     sections: [
-      { h: "Subscription plans", list: [
-        "First payment for a plan: a full refund if you ask within 14 days of our confirming it.",
-        "Renewals and later payments: you can ask for a refund of the full months that haven't started yet. The month in progress isn't refunded.",
-        "A payment we approved by mistake, or one sent twice, is refunded in full.",
-        "When a refund is made, the plan's end date moves back to match.",
-      ] },
-      { h: "How to ask", p: [`Email ${E} from the center owner's email address with the center name, the amount and the InstaPay reference. We answer within 5 working days, and send approved refunds back by InstaPay within 14 days.`] },
       { h: "Course fees", p: ["Fees that students pay to their training center (in cash, by card or by InstaPay to the center) go to the center, not to ClassCollect. Refunds of course fees are decided by each center under its own policy; ask your center."] },
     ],
   },
@@ -146,7 +134,7 @@ const ar: Record<LegalPage, Doc> = {
     sections: [
       { h: "المسؤول عن البيانات", p: [
         "كل مركز تدريب يقرر ما يسجله عن طلابه ومدربيه وموظفيه، وهو المسؤول عن هذه المعلومات. يقوم ClassCollect بتخزينها ومعالجتها نيابةً عن المركز ولغرض تشغيل الخدمة فقط.",
-        `أما حسابات أصحاب المراكز واشتراكات ClassCollect نفسها فـ ClassCollect هو المسؤول عنها. يمكنك التواصل معنا على ${E}.`,
+        `أما حسابات أصحاب المراكز فـ ClassCollect هو المسؤول عنها. يمكنك التواصل معنا على ${E}.`,
       ] },
       { h: "ما نحتفظ به", list: [
         "الحسابات: الاسم والبريد الإلكتروني وكلمة المرور (تُحفظ فقط بصيغة مشفّرة لدى مزوّد تسجيل الدخول).",
@@ -207,12 +195,7 @@ const ar: Record<LegalPage, Doc> = {
         "لا تحاول الوصول إلى بيانات مراكز أخرى أو تجاوز حدود دورك أو تعطيل الخدمة.",
         "لا تستخدم ClassCollect لإرسال رسائل مزعجة.",
       ] },
-      { h: "الباقات والدفع", list: [
-        "الباقة المجانية: حتى 25 طالبًا نشطًا. الباقات المدفوعة (Starter وGrowth وPro) تسمح بعدد أكبر ويكون سعرها شهريًا بالجنيه المصري كما هو موضح في الإعدادات ← الاشتراك.",
-        "تُدفع الباقات مقدمًا عبر InstaPay لمدة 1 أو 3 أو 6 أو 12 شهرًا. تبدأ الباقة بعد تأكيدنا للتحويل وتستمر حتى التاريخ الظاهر في التطبيق.",
-        "إذا لم تُجدَّد الباقة يعود المركز إلى الباقة المجانية. لا تُحذف أي بيانات، لكن لا يمكن إضافة طلاب فوق حد الباقة المجانية.",
-        "يخضع الاسترداد لسياسة الاسترداد.",
-      ] },
+      { h: "السعر", p: ["لا يتقاضى ClassCollect أي رسوم من مراكز التدريب، ولا يوجد حد لعدد الطلاب."] },
       { h: "بياناتك", p: ["بيانات مركزك ملك لمركزك. يمكنك تنزيلها في أي وقت، ولا نستخدمها إلا لتقديم الخدمة كما هو موضح في سياسة الخصوصية."] },
       { h: "التوفر والمسؤولية", p: [
         "نعمل على أن يكون ClassCollect متاحًا ودقيقًا، لكنه يُقدَّم كما هو دون ضمان بأن يعمل دائمًا دون انقطاع أو أخطاء. احتفظ بنسخ احتياطية منتظمة (يذكّرك التطبيق بذلك).",
@@ -225,15 +208,8 @@ const ar: Record<LegalPage, Doc> = {
   },
   refunds: {
     title: "سياسة الاسترداد",
-    intro: "تغطي هذه السياسة المبالغ المدفوعة لـ ClassCollect مقابل باقة اشتراك المركز.",
+    intro: "لا يتقاضى ClassCollect أي رسوم من مراكز التدريب، فلا توجد مبالغ مدفوعة له لاستردادها. توضح هذه الصفحة استرداد رسوم الكورسات.",
     sections: [
-      { h: "باقات الاشتراك", list: [
-        "أول دفعة لباقة: استرداد كامل إذا طلبته خلال 14 يومًا من تأكيدنا لها.",
-        "التجديدات والدفعات اللاحقة: يمكنك طلب استرداد الشهور الكاملة التي لم تبدأ بعد. لا يُسترد الشهر الجاري.",
-        "الدفعة التي وافقنا عليها بالخطأ أو التي أُرسلت مرتين تُسترد بالكامل.",
-        "عند الاسترداد يُعدَّل تاريخ انتهاء الباقة بما يناسبه.",
-      ] },
-      { h: "طريقة الطلب", p: [`راسل ${E} من بريد صاحب المركز مع اسم المركز والمبلغ ورقم عملية InstaPay. نرد خلال 5 أيام عمل، ونعيد المبالغ المقبولة عبر InstaPay خلال 14 يومًا.`] },
       { h: "رسوم الكورسات", p: ["الرسوم التي يدفعها الطلاب لمركز التدريب (نقدًا أو بالبطاقة أو عبر InstaPay للمركز) تذهب إلى المركز وليس إلى ClassCollect. ويقرر كل مركز استرداد رسوم الكورسات وفق سياسته؛ تواصل مع مركزك."] },
     ],
   },

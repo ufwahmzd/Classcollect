@@ -153,11 +153,8 @@ function ImportStudents() {
                   </ul>
                 </div>
               )}
-              {plan.overLimit && (
-                <p role="alert" className="text-sm text-red-600">{t("This would make {n} active students, over your plan's limit of {l}. Upgrade in Settings → Subscription, or mark some as inactive in the file.", { n: num(plan.overLimit.after), l: num(plan.overLimit.limit) })}</p>
-              )}
               <div className="flex flex-wrap gap-2">
-                <button className="btn-primary" disabled={!!plan.overLimit || (plan.students.length === 0 && plan.enrollments.length === 0)} onClick={run} data-testid="import-run">
+                <button className="btn-primary" disabled={plan.students.length === 0 && plan.enrollments.length === 0} onClick={run} data-testid="import-run">
                   {t("Import {n} students", { n: num(plan.students.length) })}
                 </button>
                 <button className="btn-secondary" onClick={() => setFile(null)}>{t("Cancel")}</button>

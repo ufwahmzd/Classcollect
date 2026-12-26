@@ -64,8 +64,8 @@ export function backupCounts(b: Backup): Record<Restored, number> {
 }
 
 /**
- * Put a backup's records back (call inside mutate()). The plan, its paid-until
- * date and receipt numbering are kept, and nobody's sign-in access changes:
+ * Put a backup's records back (call inside mutate()). Receipt
+ * numbering is kept, and nobody's sign-in access changes:
  * students and instructors keep their current access, and ones that come back
  * need inviting again.
  */

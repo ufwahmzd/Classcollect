@@ -3,16 +3,11 @@
 
 export type Lang = "en" | "ar";
 export type Role = "owner" | "admin" | "accountant" | "receptionist";
-export type PlanId = "free" | "starter" | "growth" | "pro";
 
 export interface Center {
   name: string;
   address: string;
   phone: string;
-  /** Set by ClassCollect when a subscription payment is approved. */
-  plan: PlanId;
-  /** Last day the paid plan covers (YYYY-MM-DD). After it, the center is on Free. */
-  paidUntil?: string;
   defaultLang: Lang;
   receiptFooter: string;
   nextReceiptNo: number;
@@ -349,46 +344,12 @@ export type User =
   /** Someone who runs ClassCollect itself and has no center of their own. */
   | { kind: "platform" };
 
-// ---------------------------------------------------------------- subscriptions
-// A center pays ClassCollect for a plan by InstaPay; a ClassCollect admin
-// checks the transfer arrived and approves it.
-
-export type PaidPlan = Exclude<PlanId, "free">;
-
-export interface SubscriptionRequest {
-  id: string;
-  centerId?: string;
-  /** Only in the admin's list. */
-  centerName?: string;
-  plan: PaidPlan;
-  months: number;
-  amount: number;
-  reference: string;
-  senderName: string;
-  paidAt: string; // YYYY-MM-DD
-  createdAt: string; // ISO time
-  status: "pending" | "approved" | "rejected";
-  /** Why it was rejected. */
-  note?: string;
-  reviewedAt?: string;
-  /** The days it paid for, once approved. */
-  periodFrom?: string;
-  periodTo?: string;
-}
-
-/** What a center's owners and admins see about paying ClassCollect. */
-export interface Billing {
-  /** ClassCollect's InstaPay account; missing while it isn't set up. */
-  instapay?: InstaPaySettings;
-  requests: SubscriptionRequest[];
-}
+// ---------------------------------------------------------------- ClassCollect admin
 
 export interface PlatformCenter {
   id: string;
   name: string;
   phone?: string;
-  plan: PlanId;
-  paidUntil?: string;
   createdAt: string;
   activeStudents: number;
   owners: { name: string; email: string }[];
@@ -398,9 +359,7 @@ export interface PlatformCenter {
 
 /** What a ClassCollect admin sees. */
 export interface Platform {
-  settings: { instapay: InstaPaySettings };
   centers: PlatformCenter[];
-  requests: SubscriptionRequest[];
 }
 
 // ---- WhatsApp assistant (see supabase/functions/whatsapp)

@@ -6,8 +6,7 @@ import { roleOf } from "../lib/roles";
 import { ShieldAlert } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { addDays, addMonths, fromISO, monthKey, today } from "../lib/dates";
-import { allInstallments, answersToGrade, attendanceRateSince, effectivePlan, enrollmentInfo, PLANS, round2, upcomingClasses } from "../lib/logic";
-import { PLAN_NAME } from "../components/Subscription";
+import { allInstallments, answersToGrade, attendanceRateSince, enrollmentInfo, round2, upcomingClasses } from "../lib/logic";
 import { Hero, HeroPanel, greeting, StatCard, Badge } from "../components/ui";
 import { useUser } from "../lib/store";
 import { BarChart } from "../components/bits";
@@ -72,9 +71,6 @@ export default function Dashboard() {
     [db],
   );
 
-  const plan = effectivePlan(db.center);
-  const limit = PLANS[plan].maxStudents;
-
   return (
     <>
       <Hero
@@ -111,7 +107,7 @@ export default function Dashboard() {
         <StatCard label={t("Classes today")} value={num(classesToday)} icon={<CalendarDays size={20} />} tone="indigo"
           hint={t("{n} groups running in {c} courses", { n: num(stats.groups), c: num(stats.activeCourses) })} />
         <StatCard label={t("Active students")} value={num(stats.active)} icon={<Users size={20} />} tone="sky"
-          hint={t("{n} of {max} active students on the {plan} plan", { n: num(stats.active), max: num(limit), plan: t(PLAN_NAME[plan]) })} />
+          hint={t("{n} students in total", { n: num(db.students.length) })} />
         <StatCard label={t("Attendance, last 30 days")} value={attendance30 == null ? "—" : `${num(attendance30, 1)}%`} icon={<CalendarCheck size={20} />}
           tone={attendance30 == null || attendance30 >= 85 ? "green" : attendance30 >= 70 ? "amber" : "red"} hint={t("Present or late, across all classes")} />
         <StatCard label={t("Answers to grade")} value={num(toGrade)} icon={<ClipboardList size={20} />} tone={toGrade ? "amber" : "green"}

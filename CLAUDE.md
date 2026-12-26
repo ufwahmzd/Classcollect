@@ -50,6 +50,10 @@ Read this first in every session. Keep it up to date when something here changes
 
 ## Decisions so far
 
+- **No subscription plans (26 Dec 2026):** the owner removed the paid plans (Free,
+  Starter, Growth, Pro) and with them the limit on active students. ClassCollect is
+  free for centers; the terms and refund pages say so. Students paying their center
+  by InstaPay is a different feature and stays.
 - **PostHog analytics (Dec 2026):** EU cloud, key in `.env.production`, code in
   `src/lib/analytics.ts`. The owner chose to track everyone with no consent banner;
   legal pages say so. Screen text and inputs are masked; people are identified by

@@ -4,7 +4,7 @@
 
 import type { Course, Db, Enrollment, Group, Payment, Student } from "./types";
 import { addMonths, toISO, today } from "./dates";
-import { newId, round2, studentLimit, activeStudents } from "./logic";
+import { newId, round2 } from "./logic";
 
 export type Cell = string | number | boolean | Date | null | undefined;
 
@@ -149,8 +149,6 @@ export interface ImportPlan {
   payments: Omit<Payment, "receiptNo">[];
   /** Rows with problems are left out; this says how many. */
   bad: number;
-  /** Set when the plan's student limit would be passed. */
-  overLimit: { limit: number; after: number } | null;
 }
 
 export interface ImportOptions {
@@ -160,7 +158,7 @@ export interface ImportOptions {
 /** Check every row and work out what to add. */
 export function planImport(db: Db, rows: Cell[][], cols: Partial<Record<Field, number>>, opts: ImportOptions): ImportPlan {
   const at = (r: Cell[], f: Field): Cell => (cols[f] === undefined ? undefined : r[cols[f]!]);
-  const plan: ImportPlan = { rows: [], students: [], courses: [], groups: [], enrollments: [], payments: [], bad: 0, overLimit: null };
+  const plan: ImportPlan = { rows: [], students: [], courses: [], groups: [], enrollments: [], payments: [], bad: 0 };
   const byPhone = new Map<string, { id: string; existing: boolean }>();
   for (const s of db.students) { const k = phoneKey(s.phone); if (k && !byPhone.has(k)) byPhone.set(k, { id: s.id, existing: true }); }
   const courses = [...db.courses];
@@ -249,9 +247,6 @@ export function planImport(db: Db, rows: Cell[][], cols: Partial<Record<Field, n
     }
   });
 
-  const after = activeStudents(db) + plan.students.filter((s) => s.status === "active").length;
-  const limit = studentLimit(db);
-  if (plan.students.some((s) => s.status === "active") && after > limit) plan.overLimit = { limit, after };
   return plan;
 }
 

@@ -241,8 +241,6 @@ export function seedDb(): Db {
       name: "Nile Bridge Training Academy",
       address: "12 Fictional St., Nasr City, Cairo",
       phone: "+20 2 0000 0000",
-      plan: "starter",
-      paidUntil: addDays(T, 12),
       defaultLang: "en",
       receiptFooter: "Thank you for learning with us! Fees are non-refundable after the 2nd session.",
       nextReceiptNo: payments.length + 1,
@@ -329,7 +327,7 @@ export function demoMaterials(T: string, enrollments: Enrollment[], rand: () => 
 export function emptyDb(): Db {
   return {
     version: DB_VERSION,
-    center: { name: "", address: "", phone: "", plan: "free", defaultLang: "en", receiptFooter: "", nextReceiptNo: 1 },
+    center: { name: "", address: "", phone: "", defaultLang: "en", receiptFooter: "", nextReceiptNo: 1 },
     staff: [], instructors: [], courses: [], groups: [], students: [],
     enrollments: [], installments: [], payments: [], sessions: [], expenses: [], paymentRequests: [], materials: [], submissions: [],
     shifts: [], reports: [], reminders: [],

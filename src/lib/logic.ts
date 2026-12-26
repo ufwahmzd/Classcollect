@@ -1,8 +1,8 @@
 // Business rules computed from the raw records. Nothing here is stored, so the
 // numbers on every screen always agree with each other.
 
-import type { AttendanceMark, Center, Db, Enrollment, Installment, Material, PlanId, ReportSummary, Shift, Student } from "./types";
-import { addDays, addMonths, daysBetween, fromISO, monthKey, today } from "./dates";
+import type { AttendanceMark, Db, Enrollment, Installment, Material, ReportSummary, Shift, Student } from "./types";
+import { addDays, daysBetween, fromISO, monthKey, today } from "./dates";
 import { byId, derived, where } from "./lookup";
 
 export const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -147,35 +147,8 @@ export function instructorEarnings(db: Db, instructorId: string) {
   };
 }
 
-// The same numbers are in cc_plan_price / cc_plan_limit in supabase/schema.sql.
-export const PLANS = {
-  free: { price: 0, maxStudents: 25 },
-  starter: { price: 299, maxStudents: 150 },
-  growth: { price: 499, maxStudents: 1000 },
-  pro: { price: 999, maxStudents: 5000 },
-} as const;
-
-/** How many months a subscription payment can cover. */
-export const SUB_MONTHS = [1, 3, 6, 12] as const;
-
-/** The plan a center is on today: a paid plan lasts up to and including paidUntil. */
-export function effectivePlan(c: Pick<Center, "plan" | "paidUntil">, on = today()): PlanId {
-  return c.plan !== "free" && c.paidUntil && c.paidUntil >= on ? c.plan : "free";
-}
-
 export function activeStudents(db: Db): number {
   return derived(db.students, "active", () => db.students.filter((s) => s.status === "active").length);
-}
-
-/** How many active students the center's plan allows today. */
-export function studentLimit(db: Db): number {
-  return PLANS[effectivePlan(db.center)].maxStudents;
-}
-
-/** The period an approved payment would cover (same rule as cc_review_subscription). */
-export function subscriptionPeriod(c: Pick<Center, "plan" | "paidUntil">, plan: PlanId, months: number, on = today()) {
-  const from = effectivePlan(c, on) === plan ? addDays(c.paidUntil!, 1) : on;
-  return { from, to: addDays(addMonths(from, months), -1) };
 }
 
 export function newId(prefix: string): string {
